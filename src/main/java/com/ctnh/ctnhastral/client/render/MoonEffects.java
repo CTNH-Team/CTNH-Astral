@@ -3,7 +3,6 @@ package com.ctnh.ctnhastral.client.render;
 import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -114,30 +113,7 @@ public class MoonEffects extends DimensionSpecialEffects {
             poseStack.popPose();
         }
 
-        // Render a small procedural homeworld marker without depending on a
-        // texture supplied by another space mod.
-
-        RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-
-        poseStack.pushPose();
-
-        poseStack.mulPose(Axis.XP.rotationDegrees(45.0F));
-        poseStack.mulPose(Axis.YP.rotationDegrees(45.0F));
-
-        Matrix4f matrix4f = poseStack.last().pose();
-
-        float size = 40.0F;
-
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        bufferbuilder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
-        bufferbuilder.vertex(matrix4f, -size, 100.0F, -size).color(48, 112, 190, 255).endVertex();
-        bufferbuilder.vertex(matrix4f, size, 100.0F, -size).color(48, 112, 190, 255).endVertex();
-        bufferbuilder.vertex(matrix4f, size, 100.0F, size).color(48, 112, 190, 255).endVertex();
-        bufferbuilder.vertex(matrix4f, -size, 100.0F, size).color(48, 112, 190, 255).endVertex();
-        tesselator.end();
-
-        poseStack.popPose();
+        PlanetSkyRenderer.render(level, partialTick, poseStack);
 
         RenderSystem.depthMask(true);
         RenderSystem.disableBlend();
