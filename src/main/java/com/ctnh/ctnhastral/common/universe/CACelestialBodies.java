@@ -50,6 +50,7 @@ public final class CACelestialBodies {
             .ring(new CelestialRingDisplay(0xFFFFAA00, 2.0f))
             .tier(0)
             .gravity(0)
+            .radius(0.0D)
             .environment(SolarSystemEnvironments.SOL)
             .solarPower(0)
             .build());
@@ -65,7 +66,8 @@ public final class CACelestialBodies {
                     8, 8, 1.0f,
                     0xFF4E9FE8))
             .tier(0)
-            .gravity(1.0f)
+            .gravity(9.8f)
+            .radius(6.371e6D)
             .environment(VanillaEnvironments.OVERWORLD)
             .solarPower(100)
             .build());
@@ -82,6 +84,7 @@ public final class CACelestialBodies {
             .teleporter(OrbitCelestialTeleporter.INSTANCE)
             .tier(6)
             .gravity(7.134f)
+            .radius(8.0e6D)
             .environment(AstralEnvironments.PLANET)
             .solarPower(64)
             .build());
@@ -98,6 +101,7 @@ public final class CACelestialBodies {
             .teleporter(OrbitCelestialTeleporter.INSTANCE)
             .tier(6)
             .gravity(0)
+            .radius(0.0D)
             .environment(AstralEnvironments.ORBIT)
             .solarPower(64)
             .build());
@@ -112,6 +116,7 @@ public final class CACelestialBodies {
                     0xFFB6C2D1))
             .tier(1)
             .gravity(1.622f)
+            .radius(1.737e6D)
             .environment(SolarSystemEnvironments.MOON)
             .solarPower(60)
             .build());
@@ -127,6 +132,7 @@ public final class CACelestialBodies {
                     0xFFC86452))
             .tier(2)
             .gravity(3.721f)
+            .radius(3.389e6D)
             .environment(SolarSystemEnvironments.MARS)
             .solarPower(50)
             .build());
@@ -142,6 +148,7 @@ public final class CACelestialBodies {
                     0xFFE7A85B))
             .tier(3)
             .gravity(8.87f)
+            .radius(6.051e6D)
             .environment(SolarSystemEnvironments.VENUS)
             .solarPower(55)
             .build());

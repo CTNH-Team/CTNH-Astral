@@ -31,6 +31,7 @@ public final class CelestialBody {
     private final CelestialTeleporter teleporter;
     private final int tier;
     private final float gravity;
+    private final double radius;
     private final Environment.Definition environment;
     private final float solarPower;
 
@@ -47,6 +48,7 @@ public final class CelestialBody {
         this.teleporter = builder.teleporter == null ? DirectCelestialTeleporter.INSTANCE : builder.teleporter;
         this.tier = builder.tier;
         this.gravity = builder.gravity;
+        this.radius = builder.radius;
         this.environment = Objects.requireNonNull(builder.environment, "environment for " + builder.id);
         this.solarPower = builder.solarPower;
     }
@@ -106,8 +108,14 @@ public final class CelestialBody {
         return tier;
     }
 
+    /** 表面重力（m/s²）。 */
     public float gravity() {
         return gravity;
+    }
+
+    /** 星球半径（m）；与重力一起决定入轨速度 sqrt(g·R)。 */
+    public double radius() {
+        return radius;
     }
 
     /** 引用数据层的完整环境定义，不在天体中复制基准或昼夜温度参数。 */
@@ -154,6 +162,7 @@ public final class CelestialBody {
         private CelestialTeleporter teleporter;
         private int tier;
         private float gravity;
+        private double radius;
         private Environment.Definition environment;
         private float solarPower;
 
@@ -209,6 +218,11 @@ public final class CelestialBody {
 
         public Builder gravity(float gravity) {
             this.gravity = gravity;
+            return this;
+        }
+
+        public Builder radius(double radius) {
+            this.radius = radius;
             return this;
         }
 
