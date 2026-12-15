@@ -36,10 +36,15 @@ public class ChineseLangHandler {
         provider.add("gui.ctnhastral.celestial_map", "星图");
         provider.add("gui.ctnhastral.celestial_map.origin", "当前位置：%s");
         provider.add("gui.ctnhastral.celestial_map.origin_unknown", "当前位置：未知");
-        provider.add("gui.ctnhastral.celestial_map.select", "选择一个可到达的天体");
-        provider.add("gui.ctnhastral.celestial_map.tier", "所需火箭等级：%s");
+        provider.add("gui.ctnhastral.celestial_map.select", "选择目的地，再点击前往");
+        provider.add("gui.ctnhastral.celestial_map.travel", "前往");
+        provider.add("gui.ctnhastral.celestial_map.travelling", "正在前往…");
+        provider.add("gui.ctnhastral.celestial_map.land_here", "返回本星球地表降落（无需额外燃料）");
+        provider.add("gui.ctnhastral.celestial_map.unavailable", "此天体无法前往");
+        provider.add("gui.ctnhastral.celestial_map.fuel", "所需燃料：%s mB / 剩余：%s mB");
+        provider.add("gui.ctnhastral.celestial_map.insufficient_fuel", "无法到达：需要 %s mB，剩余 %s mB");
+        provider.add("gui.ctnhastral.celestial_map.delta_v", "所需 Δv：%s m/s（推荐燃料 %s 级）");
         provider.add("message.ctnhastral.invalid_destination", "目的地无效，或星图已失效");
-        provider.add("message.ctnhastral.rocket_tier_low", "火箭等级不足：需要 %s，当前为 %s");
         provider.add("gtceu.medical_condition.hypoxia_mild", "轻度缺氧");
         provider.add("gtceu.medical_condition.hypoxia_severe", "重度缺氧");
         provider.add("gtceu.medical_condition.hypothermia", "失温");

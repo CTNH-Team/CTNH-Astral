@@ -9,7 +9,9 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import com.ctnh.ctnhastral.CTNHAstral;
+import com.ctnh.ctnhastral.client.render.AtmosphericPlanetEffects;
 import com.ctnh.ctnhastral.client.render.MoonEffects;
+import com.ctnh.ctnhastral.client.render.OverworldPlanetSky;
 import com.ctnh.ctnhastral.client.render.SiliconCrystalColors;
 import com.ctnh.ctnhastral.common.CommonProxy;
 import com.ctnh.ctnhastral.registry.worldgen.MoonBlocks;
@@ -24,6 +26,7 @@ public class ClientProxy extends CommonProxy {
     public ClientProxy() {
         super();
         MinecraftForge.EVENT_BUS.addListener(RocketLaunchHud::render);
+        MinecraftForge.EVENT_BUS.addListener(OverworldPlanetSky::render);
         init();
     }
 
@@ -58,8 +61,8 @@ public class ClientProxy extends CommonProxy {
     @SubscribeEvent
     public void registerDimensionEffects(RegisterDimensionSpecialEffectsEvent event) {
         event.register(new ResourceLocation(CTNHAstral.MODID, "moon"), new MoonEffects());
-        event.register(new ResourceLocation(CTNHAstral.MODID, "mars"), new MoonEffects());
-        event.register(new ResourceLocation(CTNHAstral.MODID, "venus"), new MoonEffects());
+        event.register(new ResourceLocation(CTNHAstral.MODID, "mars"), new AtmosphericPlanetEffects(false));
+        event.register(new ResourceLocation(CTNHAstral.MODID, "venus"), new AtmosphericPlanetEffects(true));
         event.register(new ResourceLocation(CTNHAstral.MODID, "astral_planet"), new MoonEffects());
         event.register(new ResourceLocation(CTNHAstral.MODID, "astral_orbit"), new MoonEffects());
     }

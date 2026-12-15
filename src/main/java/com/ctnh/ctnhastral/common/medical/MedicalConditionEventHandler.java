@@ -3,7 +3,6 @@ package com.ctnh.ctnhastral.common.medical;
 import com.gregtechceu.gtceu.api.capability.GTCapabilityHelper;
 import com.gregtechceu.gtceu.api.capability.IMedicalConditionTracker;
 import com.gregtechceu.gtceu.api.data.medicalcondition.MedicalCondition;
-import com.gregtechceu.gtceu.common.data.GTMedicalConditions;
 import com.gregtechceu.gtceu.config.ConfigHolder;
 
 import net.minecraft.core.BlockPos;
@@ -62,12 +61,9 @@ public final class MedicalConditionEventHandler {
     private static final float HEAT_THRESHOLD_C = 40.0F;
     private static final float DEGREES_PER_PROGRESSION = 20.0F;
     private static final float THERMAL_RATE_CAP = 8.0F;
-    /**
-     * 辐射换算：CARCINOGEN 满程 20000、空闲 NONE（纯累积、不自愈）、2 倍满程烙永久。
-     * 系数 20 使 0.2 rad/s 约 17min 首症状（跨会话累积）、1.0 rad/s 约 16.7min 满程致死；
-     * GT 解毒剂为唯一主动清除途径。
-     */
-    private static final float RADIATION_PROGRESSION_FACTOR = 20.0F;
+    // 辐射不再由本类直接推进 CARCINOGEN：环境里的 rad/s 经 AstralRadiationBackground 注册为
+    // CTNH-Lib 辐射引擎的本底 provider，再由引擎按其"8 Sv = 满进度"的换算喂回 GT 医疗条件。
+    // 这样太空本底、背包辐射与世界源会在同一条剂量管线里相加，不会重复计数。
     private static final float SECONDS_PER_INTERVAL = DAMAGE_INTERVAL / 20.0F;
 
     private static final String VACUUM_EXPOSURE_TAG = "ctnhastral_vacuum_exposure";
@@ -134,11 +130,9 @@ public final class MedicalConditionEventHandler {
             }
             progressThermal(player, tracker, environment.get(CAEnvironments.TEMPERATURE).celsius());
         }
-        float radiationRate = environment.get(CAEnvironments.RADIATION).rate();
-        if (radiationRate > 0.0F) {
-            tracker.progressCondition(GTMedicalConditions.CARCINOGEN,
-                    radiationRate * RADIATION_PROGRESSION_FACTOR * SECONDS_PER_INTERVAL);
-        }
+        // 辐射（CAEnvironments.RADIATION）不在这里推进：见 AstralRadiationBackground —— 它把 rad/s
+        // 交给 CTNH-Lib 辐射引擎作为本底 provider，由引擎统一折算成 Sv 并喂回 CARCINOGEN。
+        // 密封附魔同样不豁免辐射：豁免与否由引擎侧的护甲/环境判定决定，环境层不参与。
     }
 
     /** 环境是客观值；只在玩家消费端扣除装备和效果提供的防护。 */

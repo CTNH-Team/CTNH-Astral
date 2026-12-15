@@ -37,10 +37,15 @@ public class EnglishLangHandler {
         provider.add("gui.ctnhastral.celestial_map", "Celestial Map");
         provider.add("gui.ctnhastral.celestial_map.origin", "Current location: %s");
         provider.add("gui.ctnhastral.celestial_map.origin_unknown", "Current location: Unknown");
-        provider.add("gui.ctnhastral.celestial_map.select", "Select a reachable body");
-        provider.add("gui.ctnhastral.celestial_map.tier", "Required rocket tier: %s");
+        provider.add("gui.ctnhastral.celestial_map.select", "Select a destination, then click Travel");
+        provider.add("gui.ctnhastral.celestial_map.travel", "Travel");
+        provider.add("gui.ctnhastral.celestial_map.travelling", "Travelling…");
+        provider.add("gui.ctnhastral.celestial_map.land_here", "Land on the current planet (no extra fuel)");
+        provider.add("gui.ctnhastral.celestial_map.unavailable", "This body cannot be visited");
+        provider.add("gui.ctnhastral.celestial_map.fuel", "Fuel required: %s mB / remaining: %s mB");
+        provider.add("gui.ctnhastral.celestial_map.insufficient_fuel", "Unreachable: need %s mB, remaining %s mB");
+        provider.add("gui.ctnhastral.celestial_map.delta_v", "Required Δv: %s m/s (fuel tier %s recommended)");
         provider.add("message.ctnhastral.invalid_destination", "The destination is invalid or the map expired");
-        provider.add("message.ctnhastral.rocket_tier_low", "Rocket tier too low: %s required, %s available");
         provider.add("gtceu.medical_condition.hypoxia_mild", "Mild Hypoxia");
         provider.add("gtceu.medical_condition.hypoxia_severe", "Severe Hypoxia");
         provider.add("gtceu.medical_condition.hypothermia", "Hypothermia");

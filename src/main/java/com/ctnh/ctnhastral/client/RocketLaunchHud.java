@@ -29,6 +29,11 @@ public final class RocketLaunchHud {
     @CN("按%1$s发射")
     public static Lang launch;
 
+    @Key("message.ctnhastral.rocket.fuel_ui")
+    @EN("Press %1$s to open the fuel panel")
+    @CN("按%1$s打开燃料界面")
+    public static Lang fuelUi;
+
     public static void render(RenderGuiEvent.Post event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || minecraft.player.isSpectator() || minecraft.options.renderDebug) return;
@@ -48,6 +53,7 @@ public final class RocketLaunchHud {
             graphics.blit(LAUNCH_BUTTON_TEXTURE, groupLeft, 54, 0, 0.0F, 0.0F,
                     18, 18, 18, 18);
             graphics.drawString(minecraft.font, message, groupLeft + 24, 59, 0xFFE54B4B);
+            drawFuelHint(minecraft, graphics, width);
             return;
         }
 
@@ -79,5 +85,12 @@ public final class RocketLaunchHud {
             vehicle = vehicle.getVehicle();
         }
         return null;
+    }
+
+    private static void drawFuelHint(Minecraft minecraft, GuiGraphics graphics, int width) {
+        Component key = minecraft.options.keyInventory.getTranslatedKeyMessage();
+        Component message = fuelUi.translate(key);
+        int textWidth = minecraft.font.width(message);
+        graphics.drawString(minecraft.font, message, (width - textWidth) / 2, 78, 0xFF9AA6AE);
     }
 }

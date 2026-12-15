@@ -23,7 +23,9 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 
 import com.ctnh.ctnhastral.CTNHAstral;
 import com.ctnh.ctnhastral.common.environment.EnvironmentType;
+import com.ctnh.ctnhastral.common.medical.AstralRadiationBackground;
 import com.ctnh.ctnhastral.common.network.CANetwork;
+import com.ctnh.ctnhastral.common.space.RocketFuelTypes;
 import com.ctnh.ctnhastral.data.CADamageTypeTagsProvider;
 import com.ctnh.ctnhastral.data.CADamageTypes;
 import com.ctnh.ctnhastral.data.CAEnchantments;
@@ -33,11 +35,13 @@ import com.ctnh.ctnhastral.data.GTMateralAdjust;
 import com.ctnh.ctnhastral.data.lang.ChineseLangHandler;
 import com.ctnh.ctnhastral.data.lang.EnglishLangHandler;
 import com.ctnh.ctnhastral.data.tags.CABiomeTagsProvider;
+import com.ctnh.ctnhastral.data.tags.CAFluidTagsProvider;
 import com.ctnh.ctnhastral.data.worldgen.*;
 import com.ctnh.ctnhastral.data.worldgen.CAWorldgen;
 import com.ctnh.ctnhastral.registry.CACreativeModeTabs;
 import com.ctnh.ctnhastral.registry.CAEnvironments;
 import com.ctnh.ctnhastral.registry.CAMachines;
+import com.ctnh.ctnhastral.registry.CAMenus;
 import com.ctnh.ctnhastral.registry.CAMultiblocks;
 import com.ctnh.ctnhastral.registry.CARecipeConditions;
 import com.ctnh.ctnhastral.registry.CARecipeTypes;
@@ -63,6 +67,9 @@ public class CommonProxy {
     public static void init() {
         IEventBus eventBus = FMLJavaModLoadingContext.get().getModEventBus();
         CAEnvironments.init();
+        // 辐射本底 provider：必须在引擎冻结（FMLLoadCompleteEvent）之前注册，且依赖 CAEnvironments 的
+        // 维度定义；查询本身是惰性的，所以放在 CAEnvironments.init() 之后即可。
+        AstralRadiationBackground.register();
         CANetwork.init();
         eventBus.addGenericListener(GTRecipeType.class, CommonProxy::registerRecipeTypes);
         eventBus.addGenericListener(MachineDefinition.class, CommonProxy::registerMachines);
@@ -74,6 +81,7 @@ public class CommonProxy {
         CACreativeModeTabs.init();
         CAWorldgen.init(eventBus);
         CARocketEntityTypes.init();
+        CAMenus.init();
         REGISTRATE.registerRegistrate();
         REGISTRATE.addLangProcessor()
                 .addDataGenerator(CNLANG, ChineseLangHandler::init)
@@ -103,6 +111,7 @@ public class CommonProxy {
     public void registerMaterials(MaterialEvent event) {
         CAMaterials.init();
         GTMateralAdjust.init();
+        RocketFuelTypes.init();
     }
 
     @SubscribeEvent
@@ -145,6 +154,9 @@ public class CommonProxy {
                     builtinEntries.getRegistryProvider(), event.getExistingFileHelper()));
             generator.addProvider(true,
                     new CABiomeTagsProvider(packOutput, builtinEntries.getRegistryProvider(),
+                            event.getExistingFileHelper()));
+            generator.addProvider(true,
+                    new CAFluidTagsProvider(packOutput, builtinEntries.getRegistryProvider(),
                             event.getExistingFileHelper()));
         }
     }

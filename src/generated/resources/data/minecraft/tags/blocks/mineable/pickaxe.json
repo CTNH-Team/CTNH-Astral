@@ -43,6 +43,7 @@
     "ctnhastral:large_silicon_crystal_bud",
     "ctnhastral:silicon_crystal",
     "ctnhastral:basic_rocket_thruster",
-    "ctnhastral:hv_rocket_fuel_tank"
+    "ctnhastral:hv_rocket_fuel_tank",
+    "ctnhastral:ev_rocket_fuel_tank"
   ]
 }

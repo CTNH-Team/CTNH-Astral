@@ -102,6 +102,15 @@ public final class RocketDimensionTravelHandler {
         return rocket;
     }
 
+    /** 同星球返回：无需维度切换，直接让载着乘客的火箭下降到地表。 */
+    public static void landOnCurrentPlanet(ServerPlayer player, RocketContraptionEntity rocket) {
+        ServerLevel level = player.serverLevel();
+        BlockPos surface = CelestialTeleportTargets.surface(level, rocket.blockPosition());
+        BlockPos pad = createLandingPlatform(level, surface);
+        rocket.setPersistenceAnchor(pad);
+        rocket.beginLanding(pad);
+    }
+
     private static BlockPos createLandingPlatform(ServerLevel level, BlockPos center) {
         int y = Math.max(level.getMinBuildHeight(), center.getY() - 1);
         BlockState casing = AllBlocks.ANDESITE_CASING.get().defaultBlockState();
@@ -122,15 +131,19 @@ public final class RocketDimensionTravelHandler {
                                    @Nullable BlockPos seat) {}
 
     private record RocketState(int thrust, long fuelCapacity, long remainingFuel,
+                               double dryMassKg, double engineEfficiency, String fuelTypeId,
                                boolean assembled, boolean launching, int launchTicks, int countdownTicks) {
 
         private static RocketState capture(RocketContraptionEntity rocket) {
             return new RocketState(rocket.getRocketThrust(), rocket.getRocketFuelCapacity(),
-                    rocket.getRocketRemainingFuel(), rocket.isRocketAssembled(), rocket.isRocketLaunching(),
+                    rocket.getRocketRemainingFuel(), rocket.getRocketDryMassKg(),
+                    rocket.getRocketEngineEfficiency(), rocket.getRocketFuelTypeId(),
+                    rocket.isRocketAssembled(), rocket.isRocketLaunching(),
                     rocket.getRocketLaunchTicks(), rocket.getRocketCountdownTicks());
         }
 
         private void apply(RocketContraptionEntity rocket) {
+            rocket.setRocketStructureRaw(dryMassKg, engineEfficiency, fuelTypeId);
             rocket.setRocketStats(thrust, fuelCapacity, remainingFuel);
             rocket.setRocketLaunchState(assembled, launching, launchTicks, countdownTicks);
         }

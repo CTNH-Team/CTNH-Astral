@@ -11,7 +11,7 @@ import java.util.Optional;
 /** CTNH-Astral 主网络通道。 */
 public final class CANetwork {
 
-    private static final String PROTOCOL_VERSION = "2";
+    private static final String PROTOCOL_VERSION = "3";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             CTNHAstral.id("main"),

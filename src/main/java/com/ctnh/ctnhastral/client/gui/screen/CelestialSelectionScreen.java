@@ -12,6 +12,8 @@ import net.minecraft.world.phys.Vec2;
 import com.ctnh.ctnhastral.CTNHAstral;
 import com.ctnh.ctnhastral.common.network.C2STeleportToBodyPacket;
 import com.ctnh.ctnhastral.common.network.CANetwork;
+import com.ctnh.ctnhastral.common.network.S2COpenCelestialScreenPacket;
+import com.ctnh.ctnhastral.common.space.RocketPhysics;
 import com.ctnh.ctnhastral.common.universe.CACelestialBodies;
 import com.ctnh.ctnhastral.common.universe.CelestialBody;
 
@@ -36,19 +38,60 @@ public final class CelestialSelectionScreen extends Screen {
     private static final ResourceLocation SELECTION_CURSOR_TEXTURE = CTNHAstral.id(
             "textures/gui/selection_cursor.png");
     private final ResourceLocation fromBodyId;
-    private final int rocketTier;
     private final Map<CelestialBody, Vec2> screenPositions = new HashMap<>();
     private CelestialBody hoveredBody;
+    private CelestialBody selectedBody;
+    private long availableFuel;
+    private Map<ResourceLocation, Long> fuelCosts;
+    private Button travelButton;
+    private boolean pending;
+    private int pendingTicks;
     private float mapScale = 1.0F;
 
-    private CelestialSelectionScreen(ResourceLocation fromBodyId, int rocketTier) {
+    private CelestialSelectionScreen(S2COpenCelestialScreenPacket data) {
         super(Component.translatable("gui.ctnhastral.celestial_map"));
-        this.fromBodyId = fromBodyId;
-        this.rocketTier = Math.max(1, rocketTier);
+        this.fromBodyId = data.fromBodyId();
+        updateDestinations(data);
     }
 
-    public static void open(ResourceLocation fromBodyId, int rocketTier) {
-        Minecraft.getInstance().setScreen(new CelestialSelectionScreen(fromBodyId, rocketTier));
+    public static void receive(S2COpenCelestialScreenPacket data) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (data.completed()) {
+            if (minecraft.screen instanceof CelestialSelectionScreen) minecraft.setScreen(null);
+        } else if (minecraft.screen instanceof CelestialSelectionScreen screen &&
+                screen.fromBodyId.equals(data.fromBodyId())) {
+                    screen.updateDestinations(data);
+                } else {
+                    minecraft.setScreen(new CelestialSelectionScreen(data));
+                }
+    }
+
+    private void updateDestinations(S2COpenCelestialScreenPacket data) {
+        availableFuel = data.availableFuel();
+        fuelCosts = Map.copyOf(data.fuelCosts());
+        pending = false;
+        updateTravelButton();
+    }
+
+    private boolean canTravel(CelestialBody body) {
+        Long cost = body == null ? null : fuelCosts.get(body.id());
+        return cost != null && cost >= 0 && cost <= availableFuel;
+    }
+
+    private void updateTravelButton() {
+        if (travelButton == null) return;
+        travelButton.visible = selectedBody != null;
+        travelButton.active = !pending && canTravel(selectedBody);
+        travelButton.setMessage(Component.translatable(pending ?
+                "gui.ctnhastral.celestial_map.travelling" : "gui.ctnhastral.celestial_map.travel"));
+    }
+
+    @Override
+    public void tick() {
+        if (pending && ++pendingTicks >= 100) {
+            pending = false;
+            updateTravelButton();
+        }
     }
 
     @Override
@@ -56,6 +99,16 @@ public final class CelestialSelectionScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("×"), button -> onClose())
                 .bounds(width - 28, 8, 20, 20)
                 .build());
+        travelButton = addRenderableWidget(Button.builder(
+                Component.translatable("gui.ctnhastral.celestial_map.travel"), button -> {
+                    if (!pending && canTravel(selectedBody)) {
+                        pending = true;
+                        pendingTicks = 0;
+                        updateTravelButton();
+                        CANetwork.CHANNEL.sendToServer(new C2STeleportToBodyPacket(selectedBody.id()));
+                    }
+                }).bounds(width - 102, height - 30, 90, 20).build());
+        updateTravelButton();
     }
 
     @Override
@@ -81,9 +134,9 @@ public final class CelestialSelectionScreen extends Screen {
             maxDistance = Math.max(maxDistance, Math.max(Math.abs(position.x), Math.abs(position.y)));
         }
 
-        mapScale = Math.min(width, height - 70.0F) / (maxDistance * 2.6F);
+        mapScale = Math.min(width, height - 120.0F) / (maxDistance * 2.6F);
         float centerX = width * 0.5F;
-        float centerY = (height - 28.0F) * 0.5F;
+        float centerY = (height - 80.0F) * 0.5F;
         screenPositions.clear();
         for (CelestialBody body : bodies) {
             Vec2 position = worldPositions.get(body);
@@ -101,18 +154,41 @@ public final class CelestialSelectionScreen extends Screen {
         Component origin = fromBody == null ? Component.translatable("gui.ctnhastral.celestial_map.origin_unknown") :
                 Component.translatable("gui.ctnhastral.celestial_map.origin", fromBody.name());
         graphics.drawString(font, origin, 12, 28, 0xFF8DA7C2, false);
-        graphics.fill(0, height - 26, width, height, 0xCC091522);
-
-        if (hoveredBody != null) {
-            int color = isSelectable(hoveredBody) ? 0xFF9FE3FF : 0xFF8994A1;
-            graphics.drawString(font,
-                    Component.translatable("gui.ctnhastral.celestial_map.tier", hoveredBody.tier()),
-                    12, height - 18, color, false);
-            graphics.drawString(font, hoveredBody.description(), 100, height - 18, 0xFFB8C8D8, false);
+        graphics.fill(0, height - 76, width, height, 0xEE091522);
+        CelestialBody detail = selectedBody != null ? selectedBody : hoveredBody;
+        if (detail != null) {
+            int color = canTravel(detail) ? 0xFF9FE3FF : 0xFFFF9B83;
+            graphics.drawString(font, detail.name(), 12, height - 68, color, false);
+            graphics.drawString(font, Component.translatable("gui.ctnhastral.celestial_map.delta_v",
+                    requiredTransferDeltaV(detail), detail.tier()), 12, height - 54, 0xFFB8C8D8, false);
+            Component status;
+            if (detail.id().equals(fromBodyId)) {
+                status = Component.translatable("gui.ctnhastral.celestial_map.land_here");
+            } else if (!fuelCosts.containsKey(detail.id())) {
+                status = Component.translatable("gui.ctnhastral.celestial_map.unavailable");
+            } else {
+                long cost = fuelCosts.get(detail.id());
+                status = Component.translatable(canTravel(detail) ?
+                        "gui.ctnhastral.celestial_map.fuel" : "gui.ctnhastral.celestial_map.insufficient_fuel",
+                        cost < 0 ? "∞" : Long.toString(cost), availableFuel);
+            }
+            graphics.drawString(font, status, 12, height - 40, color, false);
+            graphics.drawString(font, font.plainSubstrByWidth(detail.description().getString(),
+                    Math.max(20, width - 126)), 12, height - 20, 0xFF8DA7C2, false);
         } else {
             graphics.drawString(font, Component.translatable("gui.ctnhastral.celestial_map.select"),
-                    12, height - 18, 0xFF8DA7C2, false);
+                    12, height - 54, 0xFF8DA7C2, false);
         }
+    }
+
+    /** 从当前天体出发到目标还需要多少 Δv（转移 + 降落），仅用于展示，不参与放行判定。 */
+    private long requiredTransferDeltaV(CelestialBody target) {
+        if (target == null || !target.isTravelTarget() || target.id().equals(fromBodyId)) {
+            return 0L;
+        }
+        CelestialBody origin = CACelestialBodies.get(fromBodyId);
+        double deltaV = RocketPhysics.transferDeltaV(origin, target) + RocketPhysics.landingDeltaV(target);
+        return Math.max(0L, (long) Math.ceil(deltaV));
     }
 
     private void drawGrid(GuiGraphics graphics) {
@@ -154,7 +230,7 @@ public final class CelestialSelectionScreen extends Screen {
             int textureHeight = Math.max(4, Math.round(body.display().height() * body.display().scale()));
             int size = Math.max(textureWidth, textureHeight) / 2;
             int color = body.display().color();
-            if (body == hoveredBody) {
+            if (body == hoveredBody || body == selectedBody) {
                 int cursorSize = Math.max(32, (size + 4) * 2);
                 graphics.blit(SELECTION_CURSOR_TEXTURE,
                         Mth.floor(position.x) - cursorSize / 2,
@@ -167,17 +243,17 @@ public final class CelestialSelectionScreen extends Screen {
             int textureY = Mth.floor(position.y) - textureHeight / 2;
             graphics.blit(body.display().texture(), textureX, textureY, 0, 0.0F, 0.0F,
                     textureWidth, textureHeight, body.display().width(), body.display().height());
-            if (!body.isStar() && !isSelectable(body)) {
+            if (!body.isStar() && !canTravel(body)) {
                 graphics.fill(textureX, textureY, textureX + textureWidth, textureY + textureHeight,
                         0x99050A12);
             }
             graphics.drawCenteredString(font, body.name(), Mth.floor(position.x),
-                    Mth.floor(position.y) + size + 3, isSelectable(body) ? 0xFFE8F1FF : 0xFF788492);
+                    Mth.floor(position.y) + size + 3, canTravel(body) ? 0xFFE8F1FF : 0xFF788492);
         }
     }
 
     private boolean isSelectable(CelestialBody body) {
-        return body.isTravelTarget() && !body.id().equals(fromBodyId) && body.tier() <= rocketTier;
+        return body.isTravelTarget();
     }
 
     private CelestialBody findHoveredBody(double mouseX, double mouseY) {
@@ -230,9 +306,10 @@ public final class CelestialSelectionScreen extends Screen {
         if (super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
-        if (button == 0 && hoveredBody != null && isSelectable(hoveredBody)) {
-            CANetwork.CHANNEL.sendToServer(new C2STeleportToBodyPacket(hoveredBody.id()));
-            onClose();
+        CelestialBody clicked = mouseY < height - 76 ? findHoveredBody(mouseX, mouseY) : null;
+        if (!pending && button == 0 && clicked != null && isSelectable(clicked)) {
+            selectedBody = clicked;
+            updateTravelButton();
             return true;
         }
         return false;
