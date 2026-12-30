@@ -1,0 +1,15 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "ctnhastral:block/ore/depleted/bedrock"
+      },
+      {
+        "model": "ctnhastral:block/ore/depleted/bedrock_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/depleted/bedrock_2"
+      }
+    ]
+  }
+}

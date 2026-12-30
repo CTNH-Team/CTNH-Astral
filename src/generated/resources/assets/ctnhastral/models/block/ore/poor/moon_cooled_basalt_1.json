@@ -1,0 +1,7 @@
+{
+  "parent": "ctnhastral:block/planetary_ore",
+  "textures": {
+    "ore": "ctnhastral:block/ore/poor_1",
+    "rock": "ctnhastral:block/moon/geology/moon_cooled_basalt"
+  }
+}

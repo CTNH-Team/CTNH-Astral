@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "ctnhastral:item/planetary_ore/poor/metallic",
+    "layer1": "ctnhastral:item/planetary_ore/poor/metallic_secondary"
+  }
+}

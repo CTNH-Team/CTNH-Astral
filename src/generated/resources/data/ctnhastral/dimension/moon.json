@@ -211,7 +211,7 @@
       ],
       "canyon_terrain": {
         "dark_stone": {
-          "Name": "minecraft:smooth_basalt"
+          "Name": "ctnhastral:deep_moon_basalt"
         },
         "layer_thickness": 7,
         "rubble": {
@@ -308,7 +308,7 @@
         },
         "palette": {
           "basalt": {
-            "Name": "minecraft:smooth_basalt"
+            "Name": "ctnhastral:moon_basalt"
           },
           "blue_ice": {
             "Name": "minecraft:blue_ice"
@@ -317,10 +317,7 @@
             "Name": "ctnhastral:moon_broken_anorthosite"
           },
           "dark_basalt": {
-            "Name": "minecraft:basalt",
-            "Properties": {
-              "axis": "y"
-            }
+            "Name": "ctnhastral:deep_moon_basalt"
           },
           "dust_ice": {
             "Name": "ctnhastral:moon_dusty_ice"
@@ -329,7 +326,7 @@
             "Name": "ctnhastral:moon_dense_ice"
           },
           "sediment": {
-            "Name": "ctnhastral:moon_cobblestone"
+            "Name": "ctnhastral:deep_moon_fractured_basalt"
           },
           "stone": {
             "Name": "ctnhastral:moon_anorthosite"
@@ -446,7 +443,7 @@
             "Name": "ctnhastral:moon_broken_anorthosite"
           },
           {
-            "Name": "ctnhastral:moon_cobblestone"
+            "Name": "ctnhastral:moon_basalt"
           }
         ],
         "settings": {

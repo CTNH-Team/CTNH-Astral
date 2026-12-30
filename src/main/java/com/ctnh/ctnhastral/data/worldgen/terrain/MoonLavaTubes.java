@@ -15,7 +15,7 @@ import java.util.function.DoubleBinaryOperator;
 
 import static com.ctnh.ctnhastral.data.worldgen.terrain.TerrainNoise.*;
 
-/** A main tube with two graded surface entrances, a windowed hall and a rising return loop. */
+/** Buried lava channels with raised tributaries and occasional roof collapses. */
 public final class MoonLavaTubes {
 
     public record Settings(int cellSize, double chance, int minLength, int maxLength, int minWidth,
@@ -34,7 +34,7 @@ public final class MoonLavaTubes {
                 Codec.LONG.fieldOf("salt").forGetter(Settings::salt)).apply(i, Settings::new));
     }
 
-    public record Span(int floor, int roof, int ground, boolean opening, boolean route) {
+    public record Span(int floor, int roof, int ground, boolean opening, boolean route, int lavaTop) {
 
         public boolean contains(int y) {
             return y >= floor - 2 && y <= roof + 2 && y < ground - 4;
@@ -94,10 +94,6 @@ public final class MoonLavaTubes {
         }
         double floor = lowest - settings.depth();
         if (floor - 4 < settings.minY()) return Optional.empty();
-        double first = ground.applyAsDouble(x - length / 2 * c, z - length / 2 * s);
-        double second = ground.applyAsDouble(x + length / 2 * c, z + length / 2 * s);
-        double ramp = length * .38;
-        if (Math.max(first - floor, second - floor) * 1.5 / ramp > .60) return Optional.empty();
         List<Chamber> chambers = new ArrayList<>();
         for (int n = 0, count = 1 + (int) (unit(id + 10) * 3); n < count; n++) {
             long p = mix(id + 100 + n);
@@ -112,14 +108,10 @@ public final class MoonLavaTubes {
             branches.add(new Branch(length * (-.28 + .12 * unit(p)), length * (.12 + .16 * unit(p + 1)),
                     side * (48 + 16 * unit(p + 2)), 7 + 7 * unit(p + 3), 8 + 4 * unit(p + 4)));
         }
-        List<Window> windows = new ArrayList<>();
-        for (int n = 0, total = 1 + (int) (unit(id + 12) * 3); n < total * 8 && windows.size() < total; n++) {
-            long p = mix(id + 300 + n);
-            double u = length * (-.20 + .40 * unit(p)), half = 10 + 13 * unit(p + 1);
-            if (windows.stream().anyMatch(w -> Math.abs(w.u() - u) < w.halfLength() + half + 14)) continue;
-            windows.add(new Window(u, half, 7 + 6 * unit(p + 2)));
-        }
-        return Optional.of(new Site(id, x, z, length, width, angle, floor, first, second,
+        List<Window> windows = unit(id + 12) < .55 ?
+                List.of(new Window(length * (unit(id + 13) - .5) * .68, 7 + 6 * unit(id + 14), 5 + 3 * unit(id + 15))) :
+                List.of();
+        return Optional.of(new Site(id, x, z, length, width, angle, floor,
                 bend, settings.roofThickness(), List.copyOf(chambers), List.copyOf(branches),
                 List.copyOf(windows), new TerrainNoise(id)));
     }
@@ -131,7 +123,7 @@ public final class MoonLavaTubes {
     public record Window(double u, double halfLength, double halfWidth) {}
 
     public record Site(long id, double x, double z, double length, double width, double angle, double floor,
-                       double firstEntrance, double secondEntrance, double bend, int roofThickness,
+                       double bend, int roofThickness,
                        List<Chamber> chambers, List<Branch> branches, List<Window> windows, TerrainNoise shape) {
 
         public double reach() {
@@ -152,11 +144,8 @@ public final class MoonLavaTubes {
         }
 
         public double mainFloor(double u) {
-            double t = Math.abs(u) / (length / 2);
-            double slope = smooth((t - .24) / .76);
-            double entrance = u < 0 ? firstEntrance : secondEntrance;
-            return floor + (entrance - floor) * slope + (1 - slope) *
-                    2 * shape.body(u / 110, 2, 0);
+            // Both banks stay above the same lava level, including across chunk boundaries.
+            return floor + 2 + Math.max(-1, 2 * shape.body(u / 110, 2, 0));
         }
 
         public double halfWidth(double u) {
@@ -179,11 +168,11 @@ public final class MoonLavaTubes {
                     6 * envelope * shape.body(u / 100, 4, branch.offset() / 30);
         }
 
-        public double branchFloor(Branch branch, double u) {
+        private int branchRise(Branch branch, double u, double radius) {
             double separation = Math.abs(branchCenter(branch, u) - center(u));
-            // Merge at the main tread; rise only after the air volumes have separated laterally.
-            double lift = smooth((separation - halfWidth(u) - branch.radius() - 6) / 24);
-            return mainFloor(u) + branch.lift() * lift;
+            // Step down to the common pool before the banks meet, so raised sources stay contained.
+            double lift = smooth((separation - radius - branch.radius() - 6) / 28);
+            return (int) Math.round(branch.lift() * .55 * lift);
         }
 
         public List<Span> sample(int bx, int bz, double ground) {
@@ -193,40 +182,64 @@ public final class MoonLavaTubes {
             double halfWidth = halfWidth(u);
             double side = v - center(u);
             double f = mainFloor(u);
-            double roomHeight = 20 + 4 * shape.body(u / 85, 5, 0);
+            double roomHeight = 30 + 6 * shape.body(u / 85, 5, 0);
             double offset = 0;
             for (Chamber chamber : chambers) {
                 double weight = chamberWeight(chamber, u);
-                roomHeight = Math.max(roomHeight, 20 + chamber.height() * weight);
+                roomHeight = Math.max(roomHeight, 30 + chamber.height() * weight);
                 offset += chamber.offset() * weight;
             }
-            boolean entrance = Math.abs(u) > length * .30;
-            boolean window = false;
-            for (Window opening : windows) {
-                double a = (u - opening.u()) / opening.halfLength(), b = side / opening.halfWidth();
-                window |= a * a + b * b + .16 * shape.detail(u / 20, 0, v / 18) < .85;
+            double end = smooth((length / 2 - Math.abs(u)) / 32);
+            double widening = Math.max(0, halfWidth - width / 2);
+            double channel = (3 + .42 * widening + shape.detail(u / 24, 0, v / 12)) * end;
+            channel = Math.min(channel, halfWidth - 5);
+            addSpans(spans, u, v, side, halfWidth, offset, f, roomHeight, ground, channel, 0);
+            for (Window opening : windows) addCollapse(spans, opening, u, side, ground);
+            for (Branch branch : branches) {
+                if (u < branch.start() || u > branch.end()) continue;
+                double lateral = v - branchCenter(branch, u);
+                if (Math.abs(lateral) > branch.radius() * 1.22 + 4) continue;
+                int rise = branchRise(branch, u, halfWidth);
+                double stream = 2.3 + .8 * shape.detail(u / 18, 3, v / 13);
+                addSpans(spans, u, v, lateral, branch.radius(), 0, f + rise,
+                        23 + 4 * shape.body(u / 60, 1, v / 80), ground, stream, rise);
             }
-            addSpans(spans, u, v, side, halfWidth, offset, f, roomHeight, ground, entrance, window);
-            for (Branch branch : branches) if (u >= branch.start() && u <= branch.end())
-                addSpans(spans, u, v, v - branchCenter(branch, u), branch.radius(), 0,
-                        branchFloor(branch, u), 15, ground, false, false);
             return spans;
         }
 
+        private void addCollapse(List<Span> spans, Window opening, double u, double side, double ground) {
+            double along = u - opening.u();
+            if (Math.abs(along) > opening.halfLength() * 2 + 6 || Math.abs(side) > opening.halfWidth() * 2 + 5)
+                return;
+            // The throat bends through the rock, flaring into a broken rim in the top twelve blocks.
+            int top = (int) ground + 1;
+            int start = Integer.MIN_VALUE;
+            for (int y = (int) floor + 15; y <= top + 1; y++) {
+                double rise = smooth((y - floor - 15) / 48);
+                double a = (along - 5 * rise - 2 * Math.sin(y / 8.0)) / opening.halfLength();
+                double b = (side + 3 * rise - 1.5 * Math.sin(y / 6.0)) / opening.halfWidth();
+                double rim = smooth((y - ground + 12) / 12);
+                double radius = .86 + .7 * rim + .18 * shape.detail(u / 6, y / 5.0, side / 6);
+                boolean open = y <= top && a * a + b * b < radius * radius;
+                if (open && start == Integer.MIN_VALUE) start = y;
+                if (!open && start != Integer.MIN_VALUE) {
+                    spans.add(new Span(start - 1, y - 1, (int) ground, true, false, start - 1));
+                    start = Integer.MIN_VALUE;
+                }
+            }
+        }
+
         private void addSpans(List<Span> spans, double u, double v, double lateral, double radius, double offset,
-                              double base, double height, double ground, boolean entrance, boolean window) {
-            double q = Math.abs(lateral) / radius;
+                              double base, double height, double ground, double channel, int rise) {
             if (Math.abs(lateral - offset) > radius * 1.22 + 4) return;
             double bank = 3 * smooth((Math.abs(lateral) - 5) / Math.max(8, radius - 5));
             int bottom = (int) Math.floor(base + bank);
             int ceiling = (int) Math.ceil(base + height + 5);
-            boolean open = window || entrance && base + height * Math.sqrt(Math.max(0, 1 - q * q)) >=
-                    ground - roofThickness;
-            if (open && Math.abs(lateral - offset) < radius * .96) {
-                spans.add(new Span(bottom, Math.max((int) ground + 1, bottom + 4), (int) ground, true,
-                        Math.abs(lateral) < 4));
-                return;
-            }
+            boolean molten = Math.abs(lateral) < channel;
+            boolean route = !molten && Math.abs(lateral) < channel + 4;
+            int lavaTop = (int) Math.floor(floor) + rise + 2;
+            if (molten) bottom = lavaTop - 4;
+            if (route) bottom = Math.max(bottom, lavaTop + 1);
             ceiling = Math.min(ceiling, (int) ground - roofThickness);
             int start = Integer.MIN_VALUE;
             // As in the native cave router, combine a cave envelope, 3-D detail and a protected region.
@@ -235,12 +248,13 @@ public final class MoonLavaTubes {
                 double horizontal = warped / radius, vertical = (y - base) / height;
                 double density = 1 - horizontal * horizontal - vertical * vertical +
                         .16 * shape.detail(u / 23, y / 19.0, v / 21);
-                boolean passage = Math.abs(lateral) < 4 && y <= bottom + 4;
+                boolean passage = (molten || route) && y <= Math.max(base + 4, bottom + 2);
                 boolean air = y <= ceiling && (passage || density > 0);
                 if (air && start == Integer.MIN_VALUE) start = y;
                 if (!air && start != Integer.MIN_VALUE) {
+                    boolean atFloor = start == bottom + 1;
                     spans.add(new Span(start - 1, y - 1, (int) ground, false,
-                            start == bottom + 1 && Math.abs(lateral) < 4));
+                            atFloor && route, atFloor && molten ? lavaTop : start - 1));
                     start = Integer.MIN_VALUE;
                 }
             }

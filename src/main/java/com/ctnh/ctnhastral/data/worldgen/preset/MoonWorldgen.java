@@ -30,6 +30,7 @@ import net.minecraft.world.level.levelgen.NoiseRouter;
 import net.minecraft.world.level.levelgen.NoiseSettings;
 import net.minecraft.world.level.levelgen.Noises;
 import net.minecraft.world.level.levelgen.SurfaceRules;
+import net.minecraft.world.level.levelgen.VerticalAnchor;
 import net.minecraft.world.level.levelgen.carver.ConfiguredWorldCarver;
 import net.minecraft.world.level.levelgen.feature.ConfiguredFeature;
 import net.minecraft.world.level.levelgen.placement.CaveSurface;
@@ -199,6 +200,9 @@ public final class MoonWorldgen {
         SurfaceRules.RuleSource moonRubble = SurfaceRules.state(MoonBlocks.MOON_COBBLESTONE.getDefaultState());
 
         return SurfaceRules.sequence(
+                SurfaceRules.ifTrue(SurfaceRules.verticalGradient("ctnhastral:moon_bedrock",
+                        VerticalAnchor.aboveBottom(0), VerticalAnchor.aboveBottom(1)),
+                        SurfaceRules.state(Blocks.BEDROCK.defaultBlockState())),
                 SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOON_SHADOW_ICEFIELD),
                         SurfaceRules.sequence(
                                 SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR,
@@ -215,9 +219,14 @@ public final class MoonWorldgen {
                 SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOON_BASALT_PLATEAU,
                         WorldgenKeys.Biomes.MOON_LAVA_TUBES),
                         SurfaceRules.sequence(
-                                SurfaceRules.ifTrue(SurfaceRules.steep(),
-                                        SurfaceRules.state(Blocks.BASALT.defaultBlockState())),
-                                SurfaceRules.state(Blocks.SMOOTH_BASALT.defaultBlockState()))),
+                                SurfaceRules.ifTrue(SurfaceRules.stoneDepthCheck(7, false, 0, CaveSurface.FLOOR),
+                                        SurfaceRules.sequence(
+                                                SurfaceRules.ifTrue(SurfaceRules.steep(),
+                                                        SurfaceRules.state(MoonBlocks.MOON_FRACTURED_BASALT.getDefaultState())),
+                                                SurfaceRules.ifTrue(SurfaceRules.noiseCondition(Noises.SURFACE_SECONDARY, .42),
+                                                        SurfaceRules.state(MoonBlocks.MOON_VESICULAR_BASALT.getDefaultState())),
+                                                SurfaceRules.state(MoonBlocks.MOON_BASALT.getDefaultState()))),
+                                SurfaceRules.state(MoonBlocks.DEEP_MOON_BASALT.getDefaultState()))),
                 SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOONLIGHT_DESERT),
                         SurfaceRules.sequence(
                                 SurfaceRules.ifTrue(SurfaceRules.noiseCondition(Noises.SURFACE, 0.60), moonStone),
@@ -323,7 +332,7 @@ public final class MoonWorldgen {
                         MoonBlocks.MOON_COBBLESTONE.getDefaultState(), MoonBlocks.SILICON_GRAVEL.getDefaultState(),
                         MoonBlocks.MOON_SAND.getDefaultState(), MoonBlocks.MOON_DUSTY_ICE.getDefaultState(),
                         MoonBlocks.MOON_BROKEN_ANORTHOSITE.getDefaultState(),
-                        MoonBlocks.MOON_COBBLESTONE.getDefaultState()),
+                        MoonBlocks.MOON_BASALT.getDefaultState()),
                 new MoonSurfaceTransition.Settings(transitionBand(ICE_SPLIT, 112),
                         transitionBand(HIGHLAND_SPLIT, 80),
                         transitionBand(BASALT_SPLIT, 96),
@@ -390,14 +399,14 @@ public final class MoonWorldgen {
                         Blocks.BLUE_ICE.defaultBlockState(), MoonBlocks.MOON_DUSTY_ICE.getDefaultState(),
                         MoonBlocks.MOON_ANORTHOSITE.getDefaultState(),
                         MoonBlocks.MOON_BROKEN_ANORTHOSITE.getDefaultState(),
-                        Blocks.SMOOTH_BASALT.defaultBlockState(), Blocks.BASALT.defaultBlockState(),
-                        MoonBlocks.MOON_COBBLESTONE.getDefaultState()));
+                        MoonBlocks.MOON_BASALT.getDefaultState(), MoonBlocks.DEEP_MOON_BASALT.getDefaultState(),
+                        MoonBlocks.DEEP_MOON_FRACTURED_BASALT.getDefaultState()));
     }
 
     private static MoonSubsurfaceSea.Configuration subsurfaceSea() {
         return new MoonSubsurfaceSea.Configuration(SUBSURFACE_SEAS,
                 new MoonSubsurfaceSea.Palette(MoonBlocks.MOON_STONE.getDefaultState(),
-                        Blocks.SMOOTH_BASALT.defaultBlockState(), MoonBlocks.MOON_ANORTHOSITE.getDefaultState(),
+                        MoonBlocks.DEEP_MOON_BASALT.getDefaultState(), MoonBlocks.MOON_ANORTHOSITE.getDefaultState(),
                         MoonBlocks.MOON_COBBLESTONE.getDefaultState(), MoonBlocks.MOONLIGHT_CRYSTAL.getDefaultState(),
                         CAMaterials.MoonEnrichedBrine.getFluid().defaultFluidState().createLegacyBlock(),
                         GTMaterialBlocks.MATERIAL_BLOCKS.get(TagPrefix.block, GTMaterials.Salt).getDefaultState(),
@@ -745,7 +754,7 @@ public final class MoonWorldgen {
                                 HolderSet.direct(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_WASTELAND),
                                         biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SILICON_PLAINS)),
                                 new MoonCanyonTerrain.Configuration(MoonBlocks.MOON_STONE.getDefaultState(),
-                                        Blocks.SMOOTH_BASALT.defaultBlockState(),
+                                        MoonBlocks.DEEP_MOON_BASALT.getDefaultState(),
                                         MoonBlocks.MOON_COBBLESTONE.getDefaultState(),
                                         MoonBlocks.MOON_SAND.getDefaultState(), 7),
                                 HolderSet.direct(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SILICON_PLAINS)),

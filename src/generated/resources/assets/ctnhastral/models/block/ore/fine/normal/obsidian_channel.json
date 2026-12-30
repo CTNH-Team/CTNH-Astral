@@ -1,0 +1,7 @@
+{
+  "parent": "ctnhastral:block/planetary_ore",
+  "textures": {
+    "ore": "ctnhastral:block/ore/fine/normal",
+    "rock": "ctnhastral:block/mars/stone/obsidian_channel"
+  }
+}

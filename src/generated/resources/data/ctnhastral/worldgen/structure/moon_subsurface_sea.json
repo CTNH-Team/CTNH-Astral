@@ -93,7 +93,7 @@
         "Name": "ctnhastral:moonlight_crystal"
       },
       "dark_stone": {
-        "Name": "minecraft:smooth_basalt"
+        "Name": "ctnhastral:deep_moon_basalt"
       },
       "layer_thickness": 6,
       "layered_crystal": {

@@ -1,0 +1,8 @@
+{
+  "parent": "item/generated",
+  "textures": {
+    "layer0": "ctnhastral:item/planetary_ore/rich/starsteel",
+    "layer1": "ctnhastral:item/planetary_ore/rich/starsteel",
+    "layer2": "ctnhastral:item/planetary_ore/rich/starsteel"
+  }
+}

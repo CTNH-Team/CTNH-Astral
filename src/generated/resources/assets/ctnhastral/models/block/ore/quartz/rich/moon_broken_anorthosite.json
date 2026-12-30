@@ -1,0 +1,7 @@
+{
+  "parent": "ctnhastral:block/planetary_ore",
+  "textures": {
+    "ore": "ctnhastral:block/ore/quartz/rich",
+    "rock": "ctnhastral:block/moon/geology/moon_broken_anorthosite"
+  }
+}

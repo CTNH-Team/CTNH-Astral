@@ -1,10 +1,12 @@
 package com.ctnh.ctnhastral.data.worldgen.biome;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.HolderSet;
 import net.minecraft.core.QuartPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.BiomeSource;
@@ -31,6 +33,7 @@ import com.ctnh.ctnhastral.data.worldgen.terrain.MoonSubsurfaceSea;
 import com.ctnh.ctnhastral.data.worldgen.terrain.MoonSurfaceTransition;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import com.mojang.datafixers.util.Pair;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
@@ -40,6 +43,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.DoubleBinaryOperator;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -164,8 +168,11 @@ public final class MoonBiomeSource extends BiomeSource {
             if (biome.equals(geologyConfig.iceBiome())) return 1;
             if (biome.equals(geologyConfig.highlandBiome())) return 2;
             return biome.equals(geologyConfig.basaltBiome()) ? 3 : 0;
-        }, (x, z) -> surfaceAllowed(x, z, 0) ?
-                surface.sample(x, z).selected() == MoonSurfaceTransition.Region.ICE ? 1 : 0 :
+        }, (x, z) -> surfaceAllowed(x, z, 0) ? switch (surface.sample(x, z).selected()) {
+            case ICE -> 1;
+            case BASALT -> 3;
+            default -> 0;
+        } :
                 base.getNoiseBiome(QuartPos.fromBlock(x), 0, QuartPos.fromBlock(z), randomState.sampler())
                         .equals(geologyConfig.iceBiome()) ? 1 : 0,
                 (x, z) -> surfaceAllowed(x, z, geologyConfig.canyonClearance()));
@@ -315,6 +322,39 @@ public final class MoonBiomeSource extends BiomeSource {
     protected Stream<Holder<Biome>> collectPossibleBiomes() {
         return Stream.concat(base.possibleBiomes().stream(),
                 Stream.of(crater, canyon, geologyConfig.tubeBiome()));
+    }
+
+    @Override
+    public Pair<BlockPos, Holder<Biome>> findClosestBiome3d(BlockPos origin, int radius, int horizontalStep,
+                                                           int verticalStep, Predicate<Holder<Biome>> target,
+                                                           Climate.Sampler sampler, LevelReader level) {
+        var tube = geologyConfig.tubeBiome();
+        if (!target.test(tube) || possibleBiomes().stream().anyMatch(b -> !b.equals(tube) && target.test(b)))
+            return super.findClosestBiome3d(origin, radius, horizontalStep, verticalStep, target, sampler, level);
+
+        // Vanilla's 64-block vertical stride can skip the entire passage. Follow accepted sites instead.
+        int ox = origin.getX(), oz = origin.getZ();
+        BlockPos closest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (var site : geology().tubes().sitesIn(ox - radius, oz - radius, ox + radius, oz + radius)) {
+            double cos = Math.cos(site.angle()), sin = Math.sin(site.angle());
+            int extent = (int) (site.length() / 16) * 8;
+            for (int along = -extent; along <= extent; along += 8) {
+                double side = site.center(along);
+                int x = Mth.floor(site.x() + along * cos - side * sin);
+                int z = Mth.floor(site.z() + along * sin + side * cos);
+                double distance = Mth.square((double) x - ox) + Mth.square((double) z - oz);
+                if (distance >= best || Math.abs(x - ox) > radius || Math.abs(z - oz) > radius) continue;
+                int y = Mth.floor(site.mainFloor(along)) + 8;
+                if (level.isOutsideBuildHeight(y)) continue;
+                if (getNoiseBiome(QuartPos.fromBlock(x), QuartPos.fromBlock(y), QuartPos.fromBlock(z), sampler)
+                        .equals(tube)) {
+                    best = distance;
+                    closest = new BlockPos(x, y, z);
+                }
+            }
+        }
+        return closest == null ? null : Pair.of(closest, tube);
     }
 
     @Override

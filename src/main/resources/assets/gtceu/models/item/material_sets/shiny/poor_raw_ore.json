@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "ctnhastral:item/planetary_ore/poor/shiny",
+    "layer1": "ctnhastral:item/planetary_ore/poor/shiny_secondary",
+    "layer2": "ctnhastral:item/planetary_ore/poor/shiny_overlay"
+  }
+}

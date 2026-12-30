@@ -7,6 +7,7 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraftforge.client.model.generators.ConfiguredModel;
 import net.minecraftforge.common.Tags;
 
 import com.ctnh.ctnhastral.CTNHAstral;
@@ -64,6 +65,20 @@ public class MoonBlocks {
     public static final BlockEntry<Block> MOON_ANORTHOSITE = createGeologyBlock("moon_anorthosite", "月球斜长岩", false);
     public static final BlockEntry<Block> MOON_BROKEN_ANORTHOSITE = createGeologyBlock(
             "moon_broken_anorthosite", "破碎月球斜长岩", false);
+    public static final BlockEntry<Block> MOON_BASALT = createGeologyBlock("moon_basalt", "月球玄武岩", false);
+    public static final BlockEntry<Block> MOON_VESICULAR_BASALT = createGeologyBlock("moon_vesicular_basalt", "月球气孔玄武岩",
+            false);
+    public static final BlockEntry<Block> MOON_FRACTURED_BASALT = createGeologyBlock("moon_fractured_basalt", "月球裂纹玄武岩",
+            false);
+    public static final BlockEntry<Block> MOON_COOLED_BASALT = createGeologyBlock("moon_cooled_basalt", "月球冷凝玄武岩",
+            false);
+    public static final BlockEntry<Block> MOON_THERMAL_BASALT = createGeologyBlock("moon_thermal_basalt", "月球地热玄武岩",
+            false);
+    public static final BlockEntry<Block> DEEP_MOON_BASALT = createGeologyBlock("deep_moon_basalt", "深层月球玄武岩", false);
+    public static final BlockEntry<Block> DEEP_MOON_VESICULAR_BASALT = createGeologyBlock("deep_moon_vesicular_basalt",
+            "深层月球气孔玄武岩", false);
+    public static final BlockEntry<Block> DEEP_MOON_FRACTURED_BASALT = createGeologyBlock("deep_moon_fractured_basalt",
+            "深层月球裂纹玄武岩", false);
 
     public static BlockEntry<FallingBlock> MOON_SAND = createSandLikeBlock("moon_sand", "月沙",
             CTNHAstral.id("block/sands/moon_sand"));
@@ -183,12 +198,25 @@ public class MoonBlocks {
     }
 
     private static BlockEntry<Block> createGeologyBlock(String name, String cnName, boolean ice) {
-        return REGISTRATE.block(name, Block::new).cnlang(cnName)
-                .initialProperties(() -> ice ? Blocks.PACKED_ICE : Blocks.CALCITE)
-                .properties(p -> p.friction(name.equals("moon_dense_ice") ? .85F : .60F)
-                        .isValidSpawn((state, level, pos, entity) -> false))
-                .blockstate((ctx, prov) -> prov.simpleBlock(ctx.getEntry(),
-                        prov.models().cubeAll(name, CTNHAstral.id("block/moon/geology/" + name))))
+        boolean basalt = name.endsWith("_basalt");
+        boolean thermal = name.equals("moon_thermal_basalt");
+        return REGISTRATE.<Block>block(name, p -> thermal ? new MagmaBlock(p.lightLevel(state -> 3)) : new Block(p))
+                .cnlang(cnName)
+                .initialProperties(() -> ice ? Blocks.PACKED_ICE : basalt ? Blocks.SMOOTH_BASALT : Blocks.CALCITE)
+                .properties(p -> {
+                    if (basalt) {
+                        p.mapColor(name.startsWith("deep_") ? MapColor.COLOR_GRAY :
+                                thermal || name.equals("moon_cooled_basalt") ? MapColor.STONE :
+                                        MapColor.COLOR_LIGHT_GRAY);
+                    }
+                    return p.friction(name.equals("moon_dense_ice") ? .85F : .60F)
+                            .isValidSpawn((state, level, pos, entity) -> false);
+                })
+                .blockstate((ctx, prov) -> {
+                    var model = prov.models().cubeAll(name, CTNHAstral.id("block/moon/geology/" + name));
+                    if (basalt) prov.simpleBlock(ctx.getEntry(), ConfiguredModel.allRotations(model, false));
+                    else prov.simpleBlock(ctx.getEntry(), model);
+                })
                 .tag(BlockTags.MINEABLE_WITH_PICKAXE)
                 .loot(com.tterrag.registrate.providers.loot.RegistrateBlockLootTables::dropSelf)
                 .item(BlockItem::new).build().register();

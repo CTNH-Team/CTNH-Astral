@@ -9,6 +9,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Heightmap;
 
+import com.ctnh.ctnhastral.registry.worldgen.MoonBlocks;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.mojang.serialization.Codec;
@@ -145,6 +146,7 @@ public final class MoonGeologyTerrain {
     private final MoonIcefield ice;
     private final MoonHighlands highlands;
     private final MoonLavaTubes tubes;
+    private final MoonBasaltPlateau plateau;
     private final Cache<Long, Boolean> surfaceSites = CacheBuilder.newBuilder().maximumSize(16384).build();
     private final Cache<Long, List<MoonLavaTubes.Span>> tubeColumns = CacheBuilder.newBuilder().maximumSize(8192)
             .build();
@@ -163,6 +165,7 @@ public final class MoonGeologyTerrain {
                 (x, z) -> regions.applyAsInt(x, z) == 2 && unobstructed.test(x, z));
         tubes = new MoonLavaTubes(seed, config.tubes(), ground,
                 (x, z) -> regions.applyAsInt(x, z) == 3 && unobstructed.test(x, z));
+        plateau = new MoonBasaltPlateau(seed);
     }
 
     public MoonIcefield ice() {
@@ -219,7 +222,13 @@ public final class MoonGeologyTerrain {
             } else if (region == 2) {
                 for (var site : highlands.sitesIn(x, z, x, z))
                     if (site.column(x, z) != null || site.groundY(x, z, y) != (int) y) return true;
-            } else return !tubeColumn(x, z).isEmpty();
+            } else {
+                if (!tubeColumn(x, z).isEmpty()) return true;
+                if (surfaceRegions.applyAsInt(x, z) == 3) {
+                    var relief = plateau.sample(x, z, false);
+                    return relief.pillar() > 0 || relief.flow() > 0 || relief.fissure() > 0;
+                }
+            }
             return false;
         });
     }
@@ -234,7 +243,8 @@ public final class MoonGeologyTerrain {
         for (int x = cp.getMinBlockX(); x <= cp.getMaxBlockX(); x++) {
             for (int z = cp.getMinBlockZ(); z <= cp.getMaxBlockZ(); z++) {
                 int region = regions.applyAsInt(x, z);
-                boolean iceCover = surfaceRegions.applyAsInt(x, z) == 1;
+                int surfaceRegion = surfaceRegions.applyAsInt(x, z);
+                boolean iceCover = surfaceRegion == 1;
                 if (region == 0 && !iceCover) continue;
                 int surface = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
                 if (!chunk.getBlockState(pos.set(x, surface, z)).getFluidState().isEmpty()) continue;
@@ -283,28 +293,77 @@ public final class MoonGeologyTerrain {
                 } else if (region == 3) {
                     List<MoonLavaTubes.Span> spans = new ArrayList<>();
                     for (var site : networks) spans.addAll(site.sample(x, z, surface));
-                    if (spans.isEmpty()) continue;
-                    var basaltMaterial = materials.basalt(x, z);
-                    int lower = Math.min(surface,
-                            spans.stream().mapToInt(MoonLavaTubes.Span::floor).min().orElse(surface) - 4);
-                    int solidTop = Math.max(surface,
-                            spans.stream().mapToInt(MoonLavaTubes.Span::floor).max().orElse(surface));
-                    int upper = Math.max(solidTop,
-                            spans.stream().mapToInt(MoonLavaTubes.Span::roof).max().orElse(surface));
-                    // Union air volumes first: a second branch must never fill an already-carved passage.
-                    for (int y = lower; y <= upper; y++) {
-                        boolean air = false, routeFloor = false;
-                        for (var span : spans) {
-                            air |= y > span.floor() && y <= span.roof();
-                            routeFloor |= y == span.floor() && span.route();
-                        }
-                        BlockState state = air ? Blocks.AIR.defaultBlockState() : routeFloor ? p.sediment() :
-                                materials.darkBasalt(basaltMaterial, y) ?
-                                        p.darkBasalt() : p.basalt();
-                        if (air || y <= solidTop) chunk.setBlockState(pos.set(x, y, z), state, false);
-                    }
+                    if (!spans.isEmpty()) applyTubes(chunk, pos, p, spans, x, surface, z);
+                    if (surfaceRegion == 3 && spans.stream().noneMatch(MoonLavaTubes.Span::opening))
+                        applyPlateau(chunk, pos, p, spans, x, surface, z);
                 }
             }
+        }
+    }
+
+    private void applyTubes(ChunkAccess chunk, BlockPos.MutableBlockPos pos, Palette p,
+                            List<MoonLavaTubes.Span> spans, int x, int surface, int z) {
+        var basaltMaterial = materials.basalt(x, z);
+        int lower = Math.min(surface, spans.stream().mapToInt(MoonLavaTubes.Span::floor).min().orElse(surface) - 4);
+        int solidTop = Math.max(surface, spans.stream().mapToInt(MoonLavaTubes.Span::floor).max().orElse(surface));
+        int upper = Math.max(solidTop, spans.stream().mapToInt(MoonLavaTubes.Span::roof).max().orElse(surface));
+        // Merge passages before placing rock; dry branches must not erase a channel at a junction.
+        for (int y = lower; y <= upper; y++) {
+            boolean air = false, lava = false, routeFloor = false;
+            for (var span : spans) {
+                air |= y > span.floor() && y <= span.roof();
+                lava |= y > span.floor() && y <= span.lavaTop();
+                routeFloor |= y == span.floor() && span.route();
+            }
+            BlockState state = lava ? Blocks.LAVA.defaultBlockState() :
+                    air ? Blocks.AIR.defaultBlockState() : routeFloor ? p.sediment() :
+                            tubeRock(p, basaltMaterial, x, y, z, surface - y);
+            if (air || y <= solidTop) chunk.setBlockState(pos.set(x, y, z), state, false);
+        }
+    }
+
+    private BlockState tubeRock(Palette p, TerrainNoise.Column band, int x, int y, int z, int depth) {
+        if (depth < 8) return p.basalt();
+        if (plateau.porous(x, y, z)) return MoonBlocks.DEEP_MOON_VESICULAR_BASALT.getDefaultState();
+        return materials.darkBasalt(band, y) ? MoonBlocks.DEEP_MOON_FRACTURED_BASALT.getDefaultState() :
+                p.darkBasalt();
+    }
+
+    private void applyPlateau(ChunkAccess chunk, BlockPos.MutableBlockPos pos, Palette p,
+                              List<MoonLavaTubes.Span> spans, int x, int surface, int z) {
+        BlockState top = chunk.getBlockState(pos.set(x, surface, z));
+        if (!top.is(p.basalt().getBlock()) && !top.is(MoonBlocks.MOON_FRACTURED_BASALT.get()) &&
+                !top.is(MoonBlocks.MOON_VESICULAR_BASALT.get())) return;
+        var relief = plateau.sample(x, z, !spans.isEmpty());
+        if (relief.pillar() > 0) {
+            int cap = (int) ground.applyAsDouble(relief.anchorX(), relief.anchorZ()) + relief.pillar();
+            if (cap <= surface) return;
+            int tip = Math.min(cap, chunk.getMaxBuildHeight() - 1);
+            for (int y = surface; y <= tip; y++) {
+                pos.set(x, y, z);
+                if (y > surface && !chunk.getBlockState(pos).isAir()) break;
+                chunk.setBlockState(pos, plateau.porous(x, y, z) ?
+                        MoonBlocks.MOON_VESICULAR_BASALT.getDefaultState() :
+                        MoonBlocks.MOON_FRACTURED_BASALT.getDefaultState(), false);
+            }
+        } else if (relief.flow() > 0) {
+            BlockState crust = MoonBlocks.MOON_COOLED_BASALT.getDefaultState();
+            chunk.setBlockState(pos.set(x, surface, z), relief.flow() == 1 && plateau.porous(x, surface, z) ?
+                    MoonBlocks.MOON_FRACTURED_BASALT.getDefaultState() : crust, false);
+            if (relief.flow() == 2 && surface + 1 < chunk.getMaxBuildHeight() &&
+                    chunk.getBlockState(pos.set(x, surface + 1, z)).isAir())
+                chunk.setBlockState(pos, crust, false);
+        } else if (relief.fissure() > 0) {
+            int floor = surface - relief.fissure();
+            if (floor <= chunk.getMinBuildHeight() ||
+                    spans.stream().anyMatch(span -> span.roof() >= floor - 1)) return;
+            for (int y = floor - 1; y < surface; y++) {
+                BlockState existing = chunk.getBlockState(pos.set(x, y, z));
+                if (existing.isAir() || !existing.getFluidState().isEmpty()) return;
+            }
+            chunk.setBlockState(pos.set(x, floor, z), MoonBlocks.MOON_THERMAL_BASALT.getDefaultState(), false);
+            for (int y = floor + 1; y <= surface; y++)
+                chunk.setBlockState(pos.set(x, y, z), Blocks.AIR.defaultBlockState(), false);
         }
     }
 

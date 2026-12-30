@@ -1,0 +1,7 @@
+{
+  "parent": "ctnhastral:block/planetary_ore",
+  "textures": {
+    "ore": "ctnhastral:block/ore/bedrock_1",
+    "rock": "minecraft:block/bedrock"
+  }
+}

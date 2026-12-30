@@ -1,0 +1,7 @@
+{
+  "parent": "ctnhastral:block/planetary_ore",
+  "textures": {
+    "ore": "ctnhastral:block/ore/quartz/normal_2",
+    "rock": "ctnhastral:block/moon/geology/deep_moon_vesicular_basalt"
+  }
+}

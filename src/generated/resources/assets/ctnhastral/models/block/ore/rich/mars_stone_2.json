@@ -1,0 +1,7 @@
+{
+  "parent": "ctnhastral:block/planetary_ore",
+  "textures": {
+    "ore": "ctnhastral:block/ore/rich_2",
+    "rock": "ctnhastral:block/mars/stone/black_basalt"
+  }
+}
