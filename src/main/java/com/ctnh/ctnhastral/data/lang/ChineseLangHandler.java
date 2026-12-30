@@ -11,6 +11,11 @@ public class ChineseLangHandler {
         provider.add("biome.ctnhastral.moon_shadow_icefield", "永影冰原");
         provider.add("biome.ctnhastral.moon_highlands", "月球高地");
         provider.add("biome.ctnhastral.moon_basalt_plateau", "玄武岩台地");
+        provider.add("biome.ctnhastral.moon_basalt_margin", "玄武岩台地边缘");
+        provider.add("biome.ctnhastral.moon_dust_flats", "月尘平地");
+        provider.add("biome.ctnhastral.moon_highland_foothills", "月球高地山麓");
+        provider.add("biome.ctnhastral.moon_icefield_margin", "永影冰原边缘");
+        provider.add("biome.ctnhastral.moon_silicon_fringe", "硅质碎石带");
         provider.add("biome.ctnhastral.moon_lava_tubes", "月下熔管");
         provider.add("structure.ctnhastral.moon_subsurface_sea", "月下盐海");
         provider.add("biome.ctnhastral.moonlight_desert", "月光沙漠");

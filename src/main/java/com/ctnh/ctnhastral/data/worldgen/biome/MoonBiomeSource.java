@@ -6,14 +6,11 @@ import net.minecraft.core.QuartPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
-import net.minecraft.world.level.biome.BiomeManager;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.levelgen.Aquifer;
-import net.minecraft.world.level.levelgen.DensityFunction;
 import net.minecraft.world.level.levelgen.DensityFunctions;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
@@ -22,13 +19,13 @@ import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.blending.Blender;
 
+import com.ctnh.ctnhastral.data.worldgen.WorldgenKeys;
 import com.ctnh.ctnhastral.data.worldgen.feature.MoonCraterLayout;
 import com.ctnh.ctnhastral.data.worldgen.terrain.MoonCanyonLayout;
 import com.ctnh.ctnhastral.data.worldgen.terrain.MoonCanyonTerrain;
 import com.ctnh.ctnhastral.data.worldgen.terrain.MoonGeologyTerrain;
 import com.ctnh.ctnhastral.data.worldgen.terrain.MoonSiliconLandscape;
 import com.ctnh.ctnhastral.data.worldgen.terrain.MoonSubsurfaceSea;
-import com.ctnh.ctnhastral.data.worldgen.terrain.MoonSurfaceTransition;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.mojang.serialization.Codec;
@@ -40,6 +37,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.DoubleBinaryOperator;
+import java.util.function.IntBinaryOperator;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -58,9 +56,7 @@ public final class MoonBiomeSource extends BiomeSource {
             Biome.LIST_CODEC.fieldOf("silicon_biomes").forGetter(source -> source.siliconBiomes),
             MoonSiliconLandscape.Settings.CODEC.fieldOf("silicon_landscape")
                     .forGetter(source -> source.siliconSettings),
-            MoonGeologyTerrain.Configuration.CODEC.fieldOf("geology").forGetter(source -> source.geologyConfig),
-            MoonSurfaceTransition.Configuration.CODEC.fieldOf("surface_transition")
-                    .forGetter(source -> source.surfaceConfig))
+            MoonGeologyTerrain.Configuration.CODEC.fieldOf("geology").forGetter(source -> source.geologyConfig))
             .apply(instance, MoonBiomeSource::new));
 
     private final MultiNoiseBiomeSource base;
@@ -74,8 +70,6 @@ public final class MoonBiomeSource extends BiomeSource {
     private final HolderSet<Biome> siliconBiomes;
     private final MoonSiliconLandscape.Settings siliconSettings;
     private final MoonGeologyTerrain.Configuration geologyConfig;
-    private final MoonSurfaceTransition.Configuration surfaceConfig;
-    private MoonSurfaceTransition surface;
     private final Map<MoonSubsurfaceSea.Settings, MoonSubsurfaceSea> seas = new HashMap<>();
     private volatile MoonGeologyTerrain geology;
     private volatile MoonCraterLayout craters;
@@ -83,19 +77,23 @@ public final class MoonBiomeSource extends BiomeSource {
     private volatile MoonSiliconLandscape silicon;
     // Generation queries every vertical quart cell; local overlays only depend on horizontal coordinates.
     private final Cache<Long, Optional<Holder<Biome>>> overlays = CacheBuilder.newBuilder().maximumSize(8192).build();
+    private final Cache<Long, Holder<Biome>> surfaceBiomes = CacheBuilder.newBuilder().maximumSize(8192).build();
     private final Cache<Long, int[]> groundHeights = CacheBuilder.newBuilder().maximumSize(16384).build();
+    private final Cache<SurfaceColumn, Boolean> surfaceClearance = CacheBuilder.newBuilder().maximumSize(65536).build();
     private Supplier<Aquifer.FluidPicker> terrainFluids;
+    private Climate.Sampler climate;
     private DoubleBinaryOperator ground;
     private long seed;
     private int craterMinY;
+
+    private record SurfaceColumn(int x, int z, int clearance) {}
 
     public MoonBiomeSource(MultiNoiseBiomeSource base, Holder<Biome> crater, HolderSet<Biome> excludedBiomes,
                            MoonCraterLayout.Settings layout, Holder<Biome> canyon,
                            MoonCanyonLayout.Settings canyonLayout,
                            HolderSet<Biome> canyonPreferred, MoonCanyonTerrain.Configuration canyonTerrain,
                            HolderSet<Biome> siliconBiomes, MoonSiliconLandscape.Settings siliconSettings,
-                           MoonGeologyTerrain.Configuration geologyConfig,
-                           MoonSurfaceTransition.Configuration surfaceConfig) {
+                           MoonGeologyTerrain.Configuration geologyConfig) {
         this.base = base;
         this.crater = crater;
         this.excludedBiomes = excludedBiomes;
@@ -107,7 +105,6 @@ public final class MoonBiomeSource extends BiomeSource {
         this.siliconBiomes = siliconBiomes;
         this.siliconSettings = siliconSettings;
         this.geologyConfig = geologyConfig;
-        this.surfaceConfig = surfaceConfig;
     }
 
     /** Bind the generator's actual picker lazily; datagen holders may still be unbound. */
@@ -119,9 +116,12 @@ public final class MoonBiomeSource extends BiomeSource {
     public void initialize(NoiseBasedChunkGenerator generator, RandomState randomState, long seed) {
         var settings = generator.generatorSettings().value();
         var noise = settings.noiseSettings();
+        climate = randomState.sampler();
         int width = noise.getCellWidth();
         Aquifer.FluidPicker fluids = terrainFluids.get();
+        surfaceBiomes.invalidateAll();
         groundHeights.invalidateAll();
+        surfaceClearance.invalidateAll();
         this.seed = seed;
         craterMinY = noise.minY() + 6;
         seas.clear();
@@ -133,47 +133,34 @@ public final class MoonBiomeSource extends BiomeSource {
             return heights[Math.floorMod(bx, width) * width + Math.floorMod(bz, width)] - 1.0;
         };
         canyons = new MoonCanyonLayout(seed, canyonLayout, ground, (x, z) -> {
-            Holder<Biome> biome = base.getNoiseBiome(QuartPos.fromBlock(Mth.floor(x)), 0,
-                    QuartPos.fromBlock(Mth.floor(z)), randomState.sampler());
+            Holder<Biome> biome = baseSurfaceBiome(Mth.floor(x), Mth.floor(z));
             if (excludedBiomes.contains(biome)) return 0;
             return canyonPreferred.contains(biome) ? 1 : canyonLayout.secondaryBiomeWeight();
         }, noise.minY());
         craters = new MoonCraterLayout(seed, layout, ground, generator.getSeaLevel(), canyons,
-                (x, z) -> !excludedBiomes.contains(base.getNoiseBiome(QuartPos.fromBlock(x), 0,
-                        QuartPos.fromBlock(z), randomState.sampler())));
-        var router = randomState.router();
-        surface = new MoonSurfaceTransition(seed, surfaceConfig.settings(),
-                horizontal(router.temperature()),
-                horizontal(router.vegetation()),
-                horizontal(router.erosion()),
-                horizontal(router.ridges()));
-        silicon = new MoonSiliconLandscape(seed, siliconSettings, ground,
-                (x, z) -> siliconBiomes.contains(base.getNoiseBiome(QuartPos.fromBlock(x), 0,
-                        QuartPos.fromBlock(z), randomState.sampler())) &&
-                        !canyons.intersectsDisc(x, z, siliconSettings.canyonClearance()) && craters.at(x, z).isEmpty(),
-                (x, z) -> !surfaceAllowed(x, z, siliconSettings.canyonClearance()) || geology().hasSurfaceSite(x, z) ?
-                        -1 :
-                        surface.sample(x, z).selected() != MoonSurfaceTransition.Region.SILICON ? 0 :
-                                surface.sample(x, z).edge() ? 2 : 1,
-                (x, z) -> surfaceAllowed(x, z, siliconSettings.canyonClearance()) && !geology().hasSurfaceSite(x, z) ?
-                        surface.probability(MoonSurfaceTransition.Region.SILICON, x, z, false) : 0,
+                (x, z) -> !excludedBiomes.contains(baseSurfaceBiome(x, z)));
+        IntBinaryOperator siliconCover = (x, z) -> {
+            var biome = baseSurfaceBiome(x, z);
+            boolean core = siliconBiomes.contains(biome);
+            if (!core && !biome.is(WorldgenKeys.Biomes.MOON_SILICON_FRINGE)) return -1;
+            if (!surfaceAllowed(x, z, siliconSettings.canyonClearance())) return -1;
+            return core ? 1 : 0;
+        };
+        silicon = new MoonSiliconLandscape(seed, siliconSettings, this::baseGroundHeight, siliconCover,
                 generator.getSeaLevel(), noise.minY() + noise.height());
         geology = new MoonGeologyTerrain(seed, geologyConfig, ground, (x, z) -> {
-            Holder<Biome> biome = base.getNoiseBiome(QuartPos.fromBlock(x), 0, QuartPos.fromBlock(z),
-                    randomState.sampler());
+            Holder<Biome> biome = baseSurfaceBiome(x, z);
             if (biome.equals(geologyConfig.iceBiome())) return 1;
             if (biome.equals(geologyConfig.highlandBiome())) return 2;
             return biome.equals(geologyConfig.basaltBiome()) ? 3 : 0;
-        }, (x, z) -> surfaceAllowed(x, z, 0) ?
-                surface.sample(x, z).selected() == MoonSurfaceTransition.Region.ICE ? 1 : 0 :
-                base.getNoiseBiome(QuartPos.fromBlock(x), 0, QuartPos.fromBlock(z), randomState.sampler())
-                        .equals(geologyConfig.iceBiome()) ? 1 : 0,
-                (x, z) -> surfaceAllowed(x, z, geologyConfig.canyonClearance()));
+        }, (x, z) -> surfaceAllowed(x, z, geologyConfig.canyonClearance()));
         overlays.invalidateAll();
     }
 
-    private static DoubleBinaryOperator horizontal(DensityFunction field) {
-        return (x, z) -> field.compute(new DensityFunction.SinglePointContext((int) x, 0, (int) z));
+    public Holder<Biome> baseSurfaceBiome(int x, int z) {
+        int quartX = QuartPos.fromBlock(x), quartZ = QuartPos.fromBlock(z);
+        return surfaceBiomes.asMap().computeIfAbsent(ChunkPos.asLong(quartX, quartZ),
+                key -> base.getNoiseBiome(quartX, 0, quartZ, climate));
     }
 
     /** The same native column evaluation as getBaseHeight, shared by every column in one noise cell. */
@@ -228,16 +215,6 @@ public final class MoonBiomeSource extends BiomeSource {
         }
     }
 
-    public BiomeManager surfaceBiomes(BiomeManager original) {
-        return surface().biomes(original, surfaceConfig.biomes(), (x, z) -> !surfaceAllowed(x, z, 0));
-    }
-
-    public void finishSurface(ChunkAccess chunk) {
-        geology().apply(chunk);
-        surface().apply(chunk, surfaceConfig.edgeMaterials(),
-                (x, z) -> !surfaceAllowed(x, z, 0) || geology().hasSurfaceSite(x, z));
-    }
-
     /** World-scoped terrain service requested by the structure; it never changes a biome. */
     public synchronized MoonSubsurfaceSea seas(MoonSubsurfaceSea.Settings settings) {
         return seas.computeIfAbsent(settings, this::createSea);
@@ -256,20 +233,21 @@ public final class MoonBiomeSource extends BiomeSource {
             return top;
         };
         Cache<Long, Double> ceilings = CacheBuilder.newBuilder().maximumSize(16384).build();
+        int gap = settings.caveClearance();
+        int[][] offsets = { { 0, 0 }, { gap, 0 }, { -gap, 0 }, { 0, gap }, { 0, -gap } };
         DoubleBinaryOperator ceiling = (x, z) -> ceilings.asMap().computeIfAbsent(
                 ChunkPos.asLong(Mth.floor(x), Mth.floor(z)), key -> {
-                    int bx = Mth.floor(x), bz = Mth.floor(z), gap = settings.caveClearance();
-                    double limit = surface.applyAsDouble(bx, bz) - settings.roofThickness();
-                    for (int[] offset : new int[][] { { 0, 0 }, { gap, 0 }, { -gap, 0 }, { 0, gap }, { 0, -gap } }) {
-                        limit = Math.min(limit, surface.applyAsDouble(bx + offset[0], bz + offset[1]) -
-                                settings.roofThickness());
-                        limit = Math.min(limit, geology.tubeFloor(bx + offset[0], bz + offset[1]) - gap);
+                    double limit = Double.POSITIVE_INFINITY;
+                    for (int[] offset : offsets) {
+                        int bx = Mth.floor(x) + offset[0], bz = Mth.floor(z) + offset[1];
+                        limit = Math.min(limit, surface.applyAsDouble(bx, bz) - settings.roofThickness());
+                        limit = Math.min(limit, geology.tubeFloor(bx, bz) - gap);
                     }
                     return limit;
                 });
         return new MoonSubsurfaceSea(seed, settings, surface, ceiling,
-                (x, z) -> !canyons.intersectsDisc(x, z, geologyConfig.canyonClearance()) &&
-                        craters.at(x, z).isEmpty() && geology.tubeFloor(x, z) == Integer.MAX_VALUE);
+                (x, z) -> surfaceAllowed(x, z, geologyConfig.canyonClearance()) &&
+                        geology.tubeFloor(x, z) == Integer.MAX_VALUE);
     }
 
     public MoonCanyonLayout canyons() {
@@ -292,18 +270,19 @@ public final class MoonBiomeSource extends BiomeSource {
         return Objects.requireNonNull(geology, "Moon geology must be initialized by the chunk generator");
     }
 
-    public MoonSurfaceTransition surface() {
-        return Objects.requireNonNull(surface, "Moon surface must be initialized by the chunk generator");
+    public int baseGroundHeight(int x, int z) {
+        return (int) ground.applyAsDouble(x, z);
     }
 
     public boolean surfaceAllowed(int x, int z, int clearance) {
-        return !canyons().intersectsDisc(x, z, clearance) && craters().at(x, z).isEmpty();
+        return surfaceClearance.asMap().computeIfAbsent(new SurfaceColumn(x, z, clearance),
+                column -> !canyons().intersectsDisc(column.x(), column.z(), column.clearance()) &&
+                        craters().at(column.x(), column.z()).isEmpty());
     }
 
     public boolean smallFeatureAllowed(int x, int z) {
-        return surfaceAllowed(x, z, 0) && !geology().hasSurfaceSite(x, z) &&
-                silicon().sitesInArea(x, z, x, z).stream()
-                        .noneMatch(s -> Math.hypot(x - s.x(), z - s.z()) <= s.reach());
+        return surfaceAllowed(x, z, 0) && silicon().sitesInArea(x, z, x, z).stream()
+                .noneMatch(s -> Math.hypot(x - s.x(), z - s.z()) <= s.reach());
     }
 
     @Override

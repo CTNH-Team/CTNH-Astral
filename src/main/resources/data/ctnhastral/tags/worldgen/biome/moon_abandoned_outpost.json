@@ -2,7 +2,9 @@
   "replace": false,
   "values": [
     "ctnhastral:moon_silicon_plains",
-    "ctnhastral:moon_glass_crater",
+    "ctnhastral:moon_silicon_fringe",
+    "ctnhastral:moon_dust_flats",
+    "ctnhastral:moon_crater",
     "ctnhastral:moonlight_desert"
   ]
 }

@@ -13,14 +13,13 @@ import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.FeatureConfiguration;
 import net.minecraft.world.level.levelgen.synth.NormalNoise;
 
+import com.ctnh.ctnhastral.data.worldgen.WorldgenKeys;
 import com.ctnh.ctnhastral.data.worldgen.biome.MoonBiomeSource;
-import com.ctnh.ctnhastral.data.worldgen.terrain.MoonSurfaceTransition;
 import com.ctnh.ctnhastral.data.worldgen.terrain.TerrainNoise;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.function.BiPredicate;
 import java.util.function.DoubleBinaryOperator;
@@ -76,13 +75,11 @@ public class MoonWastelandRocksFeature extends Feature<MoonWastelandRocksFeature
         var patches = random.getOrCreateNoise(config.patches());
         var chunkPos = new ChunkPos(context.origin());
         var chunk = level.getChunk(chunkPos.x, chunkPos.z);
-        var heights = new HashMap<Long, Integer>();
-        DoubleBinaryOperator ground = (x, z) -> heights.computeIfAbsent(ChunkPos.asLong(Mth.floor(x), Mth.floor(z)),
-                key -> context.chunkGenerator().getBaseHeight(Mth.floor(x), Mth.floor(z),
-                        Heightmap.Types.OCEAN_FLOOR_WG, level, random) - 1);
+        DoubleBinaryOperator ground = (x, z) -> moon.baseGroundHeight(Mth.floor(x), Mth.floor(z));
         BiPredicate<Integer, Integer> permitted = (x, z) -> {
-            double weight = moon.surface().sample(x, z).weight(MoonSurfaceTransition.Region.WASTELAND);
-            return weight > .03 && moon.smallFeatureAllowed(x, z);
+            var biome = moon.baseSurfaceBiome(x, z);
+            return (biome.is(WorldgenKeys.Biomes.MOON_WASTELAND) || biome.is(WorldgenKeys.Biomes.MOON_DUST_FLATS) ||
+                    biome.is(WorldgenKeys.Biomes.MOON_SILICON_FRINGE)) && moon.smallFeatureAllowed(x, z);
         };
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         boolean changed = false;
@@ -94,8 +91,8 @@ public class MoonWastelandRocksFeature extends Feature<MoonWastelandRocksFeature
                         (x, z) -> scarps.getValue(x, 0, z), (x, z) -> patches.getValue(x, 0, z), ground,
                         permitted, context.chunkGenerator().getSeaLevel())) {
                     int rx = Mth.floor(rock.x()), rz = Mth.floor(rock.z());
-                    if (TerrainNoise.unit(level.getSeed() ^ Mth.getSeed(rx, 0, rz) ^ 0x524F434BL) >=
-                            moon.surface().probability(MoonSurfaceTransition.Region.WASTELAND, rx, rz, false))
+                    if (!moon.baseSurfaceBiome(rx, rz).is(WorldgenKeys.Biomes.MOON_WASTELAND) &&
+                            TerrainNoise.unit(level.getSeed() ^ Mth.getSeed(rx, 0, rz) ^ 0x524F434BL) >= .35)
                         continue;
                     int radius = rock.radius();
                     for (int x = Math.max(chunkPos.getMinBlockX(), Mth.floor(rock.x()) - radius); x <=

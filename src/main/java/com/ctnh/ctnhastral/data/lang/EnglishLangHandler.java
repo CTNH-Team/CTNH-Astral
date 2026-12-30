@@ -10,6 +10,11 @@ public class EnglishLangHandler {
         provider.add("biome.ctnhastral.moon_shadow_icefield", "Shadowed Icefield");
         provider.add("biome.ctnhastral.moon_highlands", "Lunar Highlands");
         provider.add("biome.ctnhastral.moon_basalt_plateau", "Basalt Plateau");
+        provider.add("biome.ctnhastral.moon_basalt_margin", "Basalt Plateau Margin");
+        provider.add("biome.ctnhastral.moon_dust_flats", "Lunar Dust Flats");
+        provider.add("biome.ctnhastral.moon_highland_foothills", "Lunar Highland Foothills");
+        provider.add("biome.ctnhastral.moon_icefield_margin", "Shadowed Icefield Margin");
+        provider.add("biome.ctnhastral.moon_silicon_fringe", "Siliceous Gravel Belt");
         provider.add("biome.ctnhastral.moon_lava_tubes", "Lunar Lava Tubes");
         provider.add("structure.ctnhastral.moon_subsurface_sea", "Subsurface Salt Sea");
         provider.add("biome.ctnhastral.moonlight_desert", "Moonlight Desert");

@@ -62,23 +62,22 @@ public final class MoonLavaTubes {
                 Math.floorDiv(maxX + reach, settings.cellSize()); cx++) {
             for (int cz = Math.floorDiv(minZ - reach, settings.cellSize()); cz <=
                     Math.floorDiv(maxZ + reach, settings.cellSize()); cz++) {
-                int cellX = cx, cellZ = cz;
-                cache.asMap().computeIfAbsent(ChunkPos.asLong(cx, cz), k -> create(cellX, cellZ))
-                        .filter(s -> s.x + s.reach() >= minX && s.x - s.reach() <= maxX &&
-                                s.z + s.reach() >= minZ && s.z - s.reach() <= maxZ)
-                        .ifPresent(result::add);
+                long key = ChunkPos.asLong(cx, cz);
+                long id = mix(seed ^ settings.salt() ^ key);
+                if (unit(id) > settings.chance()) continue;
+                double x = (cx + .40 + .20 * unit(id + 1)) * settings.cellSize();
+                double z = (cz + .40 + .20 * unit(id + 2)) * settings.cellSize();
+                double length = settings.minLength() + (settings.maxLength() - settings.minLength()) * unit(id + 3);
+                double radius = length / 2 + 144;
+                if (x + radius < minX || x - radius > maxX || z + radius < minZ || z - radius > maxZ) continue;
+                cache.asMap().computeIfAbsent(key, k -> create(id, x, z, length)).ifPresent(result::add);
             }
         }
         return result;
     }
 
-    private Optional<Site> create(int cx, int cz) {
-        long id = mix(seed ^ settings.salt() ^ ChunkPos.asLong(cx, cz));
-        if (unit(id) > settings.chance()) return Optional.empty();
-        double x = (cx + .40 + .20 * unit(id + 1)) * settings.cellSize();
-        double z = (cz + .40 + .20 * unit(id + 2)) * settings.cellSize();
+    private Optional<Site> create(long id, double x, double z, double length) {
         if (!allowed.test((int) x, (int) z)) return Optional.empty();
-        double length = settings.minLength() + (settings.maxLength() - settings.minLength()) * unit(id + 3);
         double width = settings.minWidth() + (settings.maxWidth() - settings.minWidth()) * unit(id + 4);
         double angle = unit(id + 5) * Math.PI * 2;
         double c = Math.cos(angle), s = Math.sin(angle), lowest = Double.POSITIVE_INFINITY;

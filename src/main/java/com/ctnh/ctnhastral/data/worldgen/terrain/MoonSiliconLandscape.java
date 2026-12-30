@@ -13,15 +13,25 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.BiPredicate;
-import java.util.function.DoubleBinaryOperator;
 import java.util.function.IntBinaryOperator;
-import java.util.function.ToDoubleBiFunction;
 
 /** World-owned layout and voxel geometry; materials and placement belong to the configured feature. */
 public final class MoonSiliconLandscape {
 
     public static final byte KEEP = 0, AIR = 1, STONE = 2, CRYSTAL = 3, CRUST = 4, GRAVEL = 5, MATRIX = 6;
+    private static final int SITE_ATTEMPTS = 4;
+    private static final int PATCH_REACH = 76;
+
+    private record Area(int minX, int minZ, int maxX, int maxZ) {
+
+        double distanceSquared(int x, int z) {
+            return Mth.lengthSquared(x - Mth.clamp(x, minX, maxX), z - Mth.clamp(z, minZ, maxZ));
+        }
+    }
+
+    private static int siteReach(int span) {
+        return (int) Math.ceil(span * .65 + 16);
+    }
 
     public enum Kind implements StringRepresentable {
 
@@ -89,82 +99,89 @@ public final class MoonSiliconLandscape {
         }
 
         public int reach() {
-            return (int) Math.ceil(sizes.stream().mapToInt(Size::maxSpan).max().orElseThrow() * .65 + 16);
+            return siteReach(sizes.stream().mapToInt(Size::maxSpan).max().orElseThrow());
         }
     }
 
     private final long seed;
     private final Settings settings;
-    private final DoubleBinaryOperator ground;
-    private final BiPredicate<Integer, Integer> permitted;
-    // Negative excludes all silicon geometry; 0 keeps substrate, 1 uses native cover, 2 uses edge gravel.
+    private final IntBinaryOperator ground;
     private final IntBinaryOperator cover;
-    private final ToDoubleBiFunction<Integer, Integer> detailDensity;
-    private final int seaLevel, maxY;
-    private final Cache<Long, Integer> heights = CacheBuilder.newBuilder().maximumSize(16384).build();
+    private final int seaLevel, maxY, reach;
+    private final double totalWeight;
     private final Cache<Long, Optional<Site>> sites = CacheBuilder.newBuilder().maximumSize(1024).build();
     private final Cache<Long, Optional<Patch>> patches = CacheBuilder.newBuilder().maximumSize(2048).build();
 
-    public MoonSiliconLandscape(long worldSeed, Settings settings, DoubleBinaryOperator ground,
-                                BiPredicate<Integer, Integer> permitted,
-                                IntBinaryOperator cover, ToDoubleBiFunction<Integer, Integer> detailDensity,
-                                int seaLevel, int maxY) {
+    public MoonSiliconLandscape(long worldSeed, Settings settings, IntBinaryOperator ground,
+                                IntBinaryOperator cover, int seaLevel, int maxY) {
         this.seed = worldSeed ^ settings.salt();
         this.settings = settings;
         this.ground = ground;
-        this.permitted = permitted;
         this.cover = cover;
-        this.detailDensity = detailDensity;
         this.seaLevel = seaLevel;
         this.maxY = maxY;
-    }
-
-    public int ground(int x, int z) {
-        return heights.asMap().computeIfAbsent(ChunkPos.asLong(x, z), ignored -> (int) ground.applyAsDouble(x, z));
-    }
-
-    public boolean permitted(int x, int z) {
-        return permitted.test(x, z) && ground(x, z) >= seaLevel + 2;
+        this.reach = settings.reach();
+        this.totalWeight = settings.sizes().stream().mapToDouble(Size::weight).sum();
     }
 
     public Optional<Site> site(int cellX, int cellZ) {
-        return sites.asMap().computeIfAbsent(ChunkPos.asLong(cellX, cellZ), ignored -> createSite(cellX, cellZ));
+        int size = settings.cellSize(), x = cellX * size, z = cellZ * size;
+        return site(cellX, cellZ, new Area(x, z, x + size - 1, z + size - 1));
     }
 
-    private Optional<Site> createSite(int cellX, int cellZ) {
+    private int siteCenter(int cell, long roll) {
+        return Mth.floor((cell + .35 + .30 * unit(roll)) * settings.cellSize());
+    }
+
+    private Size selectSize(long siteSeed) {
+        double choice = unit(siteSeed + 1) * totalWeight;
+        for (Size size : settings.sizes()) {
+            choice -= size.weight();
+            if (choice <= 0) return size;
+        }
+        return settings.sizes().get(settings.sizes().size() - 1);
+    }
+
+    private Optional<Site> site(int cellX, int cellZ, Area area) {
+        long key = ChunkPos.asLong(cellX, cellZ);
+        var cached = sites.getIfPresent(key);
+        if (cached != null) return cached;
         long siteSeed = hash(seed, cellX, cellZ);
         if (unit(siteSeed) > settings.chance()) return Optional.empty();
-        double choice = unit(siteSeed + 1) * settings.sizes().stream().mapToDouble(Size::weight).sum();
-        Size size = settings.sizes().get(settings.sizes().size() - 1);
-        for (Size candidate : settings.sizes()) {
-            choice -= candidate.weight();
-            if (choice <= 0) {
-                size = candidate;
-                break;
-            }
-        }
+        Size size = selectSize(siteSeed);
         int span = range(siteSeed + 2, size.minSpan(), size.maxSpan());
+        int radius = siteReach(span);
+        for (int attempt = 0; attempt < SITE_ATTEMPTS; attempt++) {
+            int x = siteCenter(cellX, siteSeed + 10 + attempt * 2);
+            int z = siteCenter(cellZ, siteSeed + 11 + attempt * 2);
+            if (area.distanceSquared(x, z) <= Mth.square(radius))
+                return sites.asMap().computeIfAbsent(key, ignored -> createSite(cellX, cellZ, siteSeed, size, span));
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Site> createSite(int cellX, int cellZ, long siteSeed, Size size, int span) {
         int height = range(siteSeed + 3, size.minHeight(), size.maxHeight());
-        int reach = (int) Math.ceil(span * .65 + 16);
+        int reach = siteReach(span);
         // The central 30% of each cell leaves a gap between even the largest neighboring candidates.
         // Retry within this cell; acceptance never depends on which neighboring chunk generated first.
-        for (int attempt = 0; attempt < 4; attempt++) {
-            int x = Mth.floor((cellX + .35 + .30 * unit(siteSeed + 10 + attempt * 2)) * settings.cellSize());
-            int z = Mth.floor((cellZ + .35 + .30 * unit(siteSeed + 11 + attempt * 2)) * settings.cellSize());
-            if (!permitted(x, z)) continue;
+        for (int attempt = 0; attempt < SITE_ATTEMPTS; attempt++) {
+            int x = siteCenter(cellX, siteSeed + 10 + attempt * 2);
+            int z = siteCenter(cellZ, siteSeed + 11 + attempt * 2);
+            if (cover.applyAsInt(x, z) != 1 || ground.applyAsInt(x, z) < seaLevel + 2) continue;
             int minimum = Integer.MAX_VALUE, maximum = Integer.MIN_VALUE;
             boolean fits = true;
             for (int dx = -reach; dx <= reach && fits; dx += 12) {
                 for (int dz = -reach; dz <= reach; dz += 12) {
                     if (dx * dx + dz * dz > reach * reach) continue;
-                    if (!permitted(x + dx, z + dz)) {
+                    if (cover.applyAsInt(x + dx, z + dz) != 1) {
                         fits = false;
                         break;
                     }
-                    int y = ground(x + dx, z + dz);
+                    int y = ground.applyAsInt(x + dx, z + dz);
                     minimum = Math.min(minimum, y);
                     maximum = Math.max(maximum, y);
-                    if (maximum - minimum > settings.maxRelief()) {
+                    if (y < seaLevel + 2 || maximum - minimum > settings.maxRelief()) {
                         fits = false;
                         break;
                     }
@@ -179,36 +196,37 @@ public final class MoonSiliconLandscape {
     }
 
     public List<Site> sitesInArea(int minX, int minZ, int maxX, int maxZ) {
+        var area = new Area(minX, minZ, maxX, maxZ);
         List<Site> result = new ArrayList<>();
-        int reach = settings.reach();
         for (int cx = Math.floorDiv(minX - reach, settings.cellSize()); cx <=
                 Math.floorDiv(maxX + reach, settings.cellSize()); cx++) {
             for (int cz = Math.floorDiv(minZ - reach, settings.cellSize()); cz <=
                     Math.floorDiv(maxZ + reach, settings.cellSize()); cz++) {
-                site(cx, cz).filter(s -> s.x + s.reach() >= minX && s.x - s.reach() <= maxX &&
-                        s.z + s.reach() >= minZ && s.z - s.reach() <= maxZ).ifPresent(result::add);
+                site(cx, cz, area).filter(s -> area.distanceSquared(s.x, s.z) <= Mth.square(s.reach()))
+                        .ifPresent(result::add);
             }
         }
         return result;
     }
 
     public List<Patch> patchesInArea(int minX, int minZ, int maxX, int maxZ) {
+        var area = new Area(minX, minZ, maxX, maxZ);
         List<Patch> result = new ArrayList<>();
-        for (int cx = Math.floorDiv(minX - 80, settings.detailCellSize()); cx <=
-                Math.floorDiv(maxX + 80, settings.detailCellSize()); cx++) {
-            for (int cz = Math.floorDiv(minZ - 80, settings.detailCellSize()); cz <=
-                    Math.floorDiv(maxZ + 80, settings.detailCellSize()); cz++) {
-                final int cellX = cx, cellZ = cz;
+        int size = settings.detailCellSize();
+        for (int cx = Math.floorDiv(minX - PATCH_REACH, size); cx <= Math.floorDiv(maxX + PATCH_REACH, size); cx++) {
+            for (int cz = Math.floorDiv(minZ - PATCH_REACH, size); cz <=
+                    Math.floorDiv(maxZ + PATCH_REACH, size); cz++) {
+                long patchSeed = hash(seed ^ 0x5041544348L, cx, cz);
+                if (unit(patchSeed) > settings.detailChance()) continue;
+                int x = Mth.floor((cx + .2 + .6 * unit(patchSeed + 1)) * size);
+                int z = Mth.floor((cz + .2 + .6 * unit(patchSeed + 2)) * size);
+                if (area.distanceSquared(x, z) >= Mth.square(PATCH_REACH)) continue;
                 patches.asMap().computeIfAbsent(ChunkPos.asLong(cx, cz), ignored -> {
-                    long patchSeed = hash(seed ^ 0x5041544348L, cellX, cellZ);
-                    if (unit(patchSeed) > settings.detailChance()) return Optional.empty();
-                    int x = Mth.floor((cellX + .2 + .6 * unit(patchSeed + 1)) * settings.detailCellSize());
-                    int z = Mth.floor((cellZ + .2 + .6 * unit(patchSeed + 2)) * settings.detailCellSize());
-                    if (ground(x, z) < seaLevel + 2 || unit(patchSeed + 8001) >= detailDensity.applyAsDouble(x, z))
-                        return Optional.empty();
-                    return Optional.of(new Patch(x, z, ground(x, z), patchSeed));
-                }).filter(p -> p.x + 80 >= minX && p.x - 80 <= maxX && p.z + 80 >= minZ && p.z - 80 <= maxZ)
-                        .ifPresent(result::add);
+                    int coverage = cover.applyAsInt(x, z);
+                    if (coverage < 0 || coverage == 0 && unit(patchSeed + 8001) >= .35) return Optional.empty();
+                    int y = ground.applyAsInt(x, z);
+                    return y < seaLevel + 2 ? Optional.empty() : Optional.of(new Patch(x, z, y, patchSeed));
+                }).ifPresent(result::add);
             }
         }
         return result;
@@ -232,11 +250,13 @@ public final class MoonSiliconLandscape {
     }
 
     public Column column(int x, int z, List<Site> nearbySites, List<Patch> nearbyPatches) {
-        int terrain = ground(x, z);
+        int terrain = ground.applyAsInt(x, z);
         int coverage = cover.applyAsInt(x, z);
         if (coverage < 0) return new Column(x, z, terrain, terrain, new byte[0]);
-        List<Site> localSites = nearbySites.stream().filter(s -> Math.hypot(x - s.x, z - s.z) <= s.reach()).toList();
-        List<Patch> localPatches = nearbyPatches.stream().filter(p -> Math.hypot(x - p.x, z - p.z) < 76).toList();
+        List<Site> localSites = nearbySites.stream()
+                .filter(s -> Mth.lengthSquared(x - s.x, z - s.z) <= Mth.square(s.reach())).toList();
+        List<Patch> localPatches = nearbyPatches.stream()
+                .filter(p -> Mth.lengthSquared(x - p.x, z - p.z) < Mth.square(PATCH_REACH)).toList();
         boolean coverGround = coverage > 0 && terrain >= seaLevel + 2;
         if (!coverGround && localSites.isEmpty() && localPatches.isEmpty())
             return new Column(x, z, terrain, terrain, new byte[0]);
@@ -255,8 +275,7 @@ public final class MoonSiliconLandscape {
             fault = Math.min(fault, patch.distance(x, z));
         }
         byte cover = crust > .43 && edge > 1.3 ? CRUST : fault < 8 ? GRAVEL : MATRIX;
-        if (coverage == 2) cover = GRAVEL;
-        byte surfaceCover = coverage == 1 ? edgeCover(x, z, crust, edge, fault, cover) : cover;
+        byte surfaceCover = coverGround ? edgeCover(x, z, crust, edge, fault, cover) : GRAVEL;
         for (int y = terrain - 8; y <= Math.max(terrain, surface); y++) {
             byte material = y > surface ? AIR : y >= surface - 1 && (coverGround || fault < 8) ? surfaceCover : KEEP;
             if (fault < 6 && y <= surface && y >= terrain - 6 && y <= terrain - 3) material = CRYSTAL;
@@ -540,7 +559,7 @@ public final class MoonSiliconLandscape {
         }
 
         public int reach() {
-            return (int) Math.ceil(span * .65 + 16);
+            return siteReach(span);
         }
 
         private void add(Vec3 a, Vec3 b, double width, double thickness, double tip, long seed) {
