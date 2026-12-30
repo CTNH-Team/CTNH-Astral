@@ -37,12 +37,18 @@ public final class WorldgenKeys {
         public static final ResourceKey<Biome> ACID_VALLEY = key(Registries.BIOME, "acid_valley");
         public static final ResourceKey<Biome> MOON_WASTELAND = key(Registries.BIOME, "moon_wasteland");
         public static final ResourceKey<Biome> MOON_SILICON_PLAINS = key(Registries.BIOME, "moon_silicon_plains");
+        public static final ResourceKey<Biome> MOON_SILICON_FRINGE = key(Registries.BIOME, "moon_silicon_fringe");
+        public static final ResourceKey<Biome> MOON_DUST_FLATS = key(Registries.BIOME, "moon_dust_flats");
         public static final ResourceKey<Biome> MOONLIGHT_DESERT = key(Registries.BIOME, "moonlight_desert");
         public static final ResourceKey<Biome> MOON_CRATER = key(Registries.BIOME, "moon_crater");
         public static final ResourceKey<Biome> MOON_CANYON = key(Registries.BIOME, "moon_canyon");
         public static final ResourceKey<Biome> MOON_SHADOW_ICEFIELD = key(Registries.BIOME, "moon_shadow_icefield");
+        public static final ResourceKey<Biome> MOON_ICEFIELD_MARGIN = key(Registries.BIOME, "moon_icefield_margin");
         public static final ResourceKey<Biome> MOON_HIGHLANDS = key(Registries.BIOME, "moon_highlands");
+        public static final ResourceKey<Biome> MOON_HIGHLAND_FOOTHILLS = key(Registries.BIOME,
+                "moon_highland_foothills");
         public static final ResourceKey<Biome> MOON_BASALT_PLATEAU = key(Registries.BIOME, "moon_basalt_plateau");
+        public static final ResourceKey<Biome> MOON_BASALT_MARGIN = key(Registries.BIOME, "moon_basalt_margin");
         public static final ResourceKey<Biome> MOON_LAVA_TUBES = key(Registries.BIOME, "moon_lava_tubes");
         public static final ResourceKey<Biome> MARS_SLIME_CAVES = key(Registries.BIOME, "mars_slime_caves");
         public static final ResourceKey<Biome> MARS_MOSS_FOREST = key(Registries.BIOME, "mars_moss_forest");

@@ -10,15 +10,14 @@ import net.minecraft.world.level.levelgen.feature.Feature;
 import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.FeatureConfiguration;
 
+import com.ctnh.ctnhastral.data.worldgen.WorldgenKeys;
 import com.ctnh.ctnhastral.data.worldgen.biome.MoonBiomeSource;
-import com.ctnh.ctnhastral.data.worldgen.terrain.MoonSurfaceTransition;
 import com.ctnh.ctnhastral.data.worldgen.terrain.TerrainNoise;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiPredicate;
@@ -75,13 +74,10 @@ public class MoonlightDesertFeature extends Feature<MoonlightDesertFeature.Confi
         var config = context.config();
         var layout = config.layout();
         var level = context.level();
-        var random = level.getLevel().getChunkSource().randomState();
         var chunkPos = new ChunkPos(context.origin());
         var chunk = level.getChunk(chunkPos.x, chunkPos.z);
-        var heights = new HashMap<Long, Integer>();
         // Seeded terrain, never a neighboring chunk whose decorations depend on generation order.
-        IntBinaryOperator ground = (x, z) -> heights.computeIfAbsent(ChunkPos.asLong(x, z),
-                key -> context.chunkGenerator().getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random) - 1);
+        IntBinaryOperator ground = moon::baseGroundHeight;
         BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
         boolean changed = false;
         for (int cx = Math.floorDiv(chunkPos.getMinBlockX() - layout.reach(), layout.cellSize()); cx <=
@@ -89,20 +85,24 @@ public class MoonlightDesertFeature extends Feature<MoonlightDesertFeature.Confi
             for (int cz = Math.floorDiv(chunkPos.getMinBlockZ() - layout.reach(), layout.cellSize()); cz <=
                     Math.floorDiv(chunkPos.getMaxBlockZ() + layout.reach(), layout.cellSize()); cz++) {
                 for (Spire candidate : Spire.inCell(level.getSeed(), layout, cx, cz)) {
-                    boolean large = candidate.height() >= layout.largeHeight();
-                    BiPredicate<Integer, Integer> permitted = (x, z) -> {
-                        double weight = moon.surface().sample(x, z).weight(MoonSurfaceTransition.Region.DESERT);
-                        return weight > (large ? .75 : .03) && moon.smallFeatureAllowed(x, z);
-                    };
-                    if (TerrainNoise.unit(level.getSeed() ^ candidate.shapeSeed() ^ 0x5350495245L) >=
-                            moon.surface().probability(MoonSurfaceTransition.Region.DESERT, candidate.x(),
-                                    candidate.z(), large))
-                        continue;
                     if (candidate.x() - 2 > chunkPos.getMaxBlockX() ||
                             candidate.x() + candidate.width() + 1 < chunkPos.getMinBlockX() ||
                             candidate.z() - 2 > chunkPos.getMaxBlockZ() ||
                             candidate.z() + candidate.width() + 1 < chunkPos.getMinBlockZ())
                         continue;
+                    boolean large = candidate.height() >= layout.largeHeight();
+                    var biome = moon.baseSurfaceBiome(candidate.x() + candidate.width() / 2,
+                            candidate.z() + candidate.width() / 2);
+                    if (!biome.is(WorldgenKeys.Biomes.MOONLIGHT_DESERT) &&
+                            (large || !biome.is(WorldgenKeys.Biomes.MOON_DUST_FLATS) ||
+                                    TerrainNoise.unit(level.getSeed() ^ candidate.shapeSeed() ^ 0x5350495245L) >= .28))
+                        continue;
+                    BiPredicate<Integer, Integer> permitted = (x, z) -> {
+                        var column = moon.baseSurfaceBiome(x, z);
+                        return (column.is(WorldgenKeys.Biomes.MOONLIGHT_DESERT) ||
+                                !large && column.is(WorldgenKeys.Biomes.MOON_DUST_FLATS)) &&
+                                moon.smallFeatureAllowed(x, z);
+                    };
                     List<Column> columns = candidate.columns();
                     var rooted = candidate.rooted(columns, ground, permitted, context.chunkGenerator().getSeaLevel(),
                             level.getMaxBuildHeight(), layout.minAspectRatio());

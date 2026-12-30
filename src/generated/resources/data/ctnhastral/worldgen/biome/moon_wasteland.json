@@ -21,12 +21,10 @@
   },
   "features": [
     [
-      "ctnhastral:moon_crater",
-      "ctnhastral:moon_silicon_landscape"
+      "ctnhastral:moon_crater"
     ],
     [],
     [
-      "ctnhastral:moonlight_desert",
       "ctnhastral:moon_wasteland_rocks"
     ]
   ],

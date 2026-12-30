@@ -78,6 +78,7 @@ public final class MoonSiliconFeature extends Feature<MoonSiliconFeature.Configu
                 int bx = startX + x - 1, bz = startZ + z - 1;
                 var column = landscape.column(bx, bz, sites, patches);
                 columns[x][z] = column;
+                if (column.materials().length == 0) continue;
                 var nearby = pieces.computeIfAbsent(new ChunkPos(Math.floorDiv(bx, 16), Math.floorDiv(bz, 16)),
                         key -> manager
                                 .startsForStructure(key, structure -> structure instanceof MoonSubsurfaceSeaStructure)

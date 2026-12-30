@@ -37,6 +37,7 @@ public final class MoonHighlands {
                 Codec.LONG.fieldOf("salt").forGetter(Settings::salt)).apply(i, Settings::new));
     }
 
+    private static final int MAX_RAMP_LENGTH = 480;
     private final long seed;
     private final Settings settings;
     private final DoubleBinaryOperator ground;
@@ -53,13 +54,21 @@ public final class MoonHighlands {
 
     public List<Site> sitesIn(int minX, int minZ, int maxX, int maxZ) {
         List<Site> result = new ArrayList<>();
-        int reach = settings.maxLength() + 480;
+        int reach = settings.maxLength() + MAX_RAMP_LENGTH;
         for (int cx = Math.floorDiv(minX - reach, settings.cellSize()); cx <=
                 Math.floorDiv(maxX + reach, settings.cellSize()); cx++) {
             for (int cz = Math.floorDiv(minZ - reach, settings.cellSize()); cz <=
                     Math.floorDiv(maxZ + reach, settings.cellSize()); cz++) {
-                int cellX = cx, cellZ = cz;
-                cache.asMap().computeIfAbsent(ChunkPos.asLong(cx, cz), k -> create(cellX, cellZ))
+                long key = ChunkPos.asLong(cx, cz);
+                long id = mix(seed ^ settings.salt() ^ key);
+                if (unit(id) > settings.chance()) continue;
+                double x = (cx + .40 + .20 * unit(id + 1)) * settings.cellSize();
+                double z = (cz + .40 + .20 * unit(id + 2)) * settings.cellSize();
+                double length = settings.minLength() + (settings.maxLength() - settings.minLength()) * unit(id + 3);
+                double gap = 6 + Math.floor(5 * unit(id + 8));
+                double radius = length / 2 + gap + MAX_RAMP_LENGTH + 40;
+                if (x + radius < minX || x - radius > maxX || z + radius < minZ || z - radius > maxZ) continue;
+                cache.asMap().computeIfAbsent(key, k -> create(id, x, z, length, gap))
                         .filter(s -> s.x + s.reach() >= minX && s.x - s.reach() <= maxX &&
                                 s.z + s.reach() >= minZ && s.z - s.reach() <= maxZ)
                         .ifPresent(result::add);
@@ -68,13 +77,8 @@ public final class MoonHighlands {
         return result;
     }
 
-    private Optional<Site> create(int cx, int cz) {
-        long id = mix(seed ^ settings.salt() ^ ChunkPos.asLong(cx, cz));
-        if (unit(id) > settings.chance()) return Optional.empty();
-        double x = (cx + .40 + .20 * unit(id + 1)) * settings.cellSize();
-        double z = (cz + .40 + .20 * unit(id + 2)) * settings.cellSize();
+    private Optional<Site> create(long id, double x, double z, double length, double gap) {
         if (!allowed.test((int) x, (int) z)) return Optional.empty();
-        double length = settings.minLength() + (settings.maxLength() - settings.minLength()) * unit(id + 3);
         double width = settings.minWidth() + (settings.maxWidth() - settings.minWidth()) * unit(id + 4);
         double angle = unit(id + 5) * Math.PI * 2, c = Math.cos(angle), s = Math.sin(angle);
         double floor = ground.applyAsDouble(x, z), highest = floor;
@@ -92,8 +96,7 @@ public final class MoonHighlands {
         double basin = root - pillar - clearance;
         double top = root + 21 + 8 * unit(id + 19);
         if (top + 12 > settings.maxY()) return Optional.empty();
-        double gap = 6 + Math.floor(5 * unit(id + 8));
-        double rampLength = Math.max(240, Math.min(480, (top - floor) * 3.2));
+        double rampLength = Math.max(240, Math.min(MAX_RAMP_LENGTH, (top - floor) * 3.2));
         double endU = -length / 2 - gap, startU = endU - rampLength;
         double startFloor = ground.applyAsDouble(x + startU * c, z + startU * s);
         if (Math.abs(top - startFloor) / rampLength > .45) return Optional.empty();

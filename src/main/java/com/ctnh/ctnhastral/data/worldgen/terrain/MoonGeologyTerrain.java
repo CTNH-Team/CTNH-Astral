@@ -2,6 +2,7 @@ package com.ctnh.ctnhastral.data.worldgen.terrain;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
+import net.minecraft.core.QuartPos;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
@@ -141,22 +142,18 @@ public final class MoonGeologyTerrain {
     private final Configuration config;
     private final DoubleBinaryOperator ground;
     private final IntBinaryOperator regions;
-    private final IntBinaryOperator surfaceRegions;
     private final MoonIcefield ice;
     private final MoonHighlands highlands;
     private final MoonLavaTubes tubes;
-    private final Cache<Long, Boolean> surfaceSites = CacheBuilder.newBuilder().maximumSize(16384).build();
     private final Cache<Long, List<MoonLavaTubes.Span>> tubeColumns = CacheBuilder.newBuilder().maximumSize(8192)
             .build();
 
     public MoonGeologyTerrain(long seed, Configuration config, DoubleBinaryOperator ground,
-                              IntBinaryOperator regions, IntBinaryOperator surfaceRegions,
-                              BiPredicate<Integer, Integer> unobstructed) {
+                              IntBinaryOperator regions, BiPredicate<Integer, Integer> unobstructed) {
         materials = new SurfaceMaterials(seed, config.materials(), ground);
         this.config = config;
         this.ground = ground;
         this.regions = regions;
-        this.surfaceRegions = surfaceRegions;
         ice = new MoonIcefield(seed, config.ice(), ground,
                 (x, z) -> regions.applyAsInt(x, z) == 1 && unobstructed.test(x, z));
         highlands = new MoonHighlands(seed, config.highlands(), ground,
@@ -197,54 +194,45 @@ public final class MoonGeologyTerrain {
     /** Lowest exposed ground, excluding the overhanging crowns and ice roofs above it. */
     public double surfaceHeight(int x, int z) {
         double original = ground.applyAsDouble(x, z), surface = original;
-        if (regions.applyAsInt(x, z) == 1) {
+        int region = regions.applyAsInt(x, z);
+        if (region == 1) {
             for (var site : ice.sitesIn(x, z, x, z)) {
                 var column = site.sample(x, z, original);
                 if (column != null) surface = Math.min(surface, column.floor());
             }
-        } else if (regions.applyAsInt(x, z) == 2) {
+        } else if (region == 2) {
             for (var site : highlands.sitesIn(x, z, x, z))
                 surface = Math.min(surface, site.groundY(x, z, original));
         }
         return surface;
     }
 
-    public boolean hasSurfaceSite(int x, int z) {
-        return surfaceSites.asMap().computeIfAbsent(ChunkPos.asLong(x, z), key -> {
-            int region = regions.applyAsInt(x, z);
-            if (region == 0) return false;
-            double y = ground.applyAsDouble(x, z);
-            if (region == 1) {
-                for (var site : ice.sitesIn(x, z, x, z)) if (site.sample(x, z, y) != null) return true;
-            } else if (region == 2) {
-                for (var site : highlands.sitesIn(x, z, x, z))
-                    if (site.column(x, z) != null || site.groundY(x, z, y) != (int) y) return true;
-            } else return !tubeColumn(x, z).isEmpty();
-            return false;
-        });
-    }
-
     public void apply(ChunkAccess chunk) {
         var cp = chunk.getPos();
-        var iceSites = ice.sitesIn(cp.getMinBlockX(), cp.getMinBlockZ(), cp.getMaxBlockX(), cp.getMaxBlockZ());
-        var crowns = highlands.sitesIn(cp.getMinBlockX(), cp.getMinBlockZ(), cp.getMaxBlockX(), cp.getMaxBlockZ());
-        var networks = tubes.sitesIn(cp.getMinBlockX(), cp.getMinBlockZ(), cp.getMaxBlockX(), cp.getMaxBlockZ());
+        int minX = cp.getMinBlockX(), maxX = cp.getMaxBlockX(), minZ = cp.getMinBlockZ(), maxZ = cp.getMaxBlockZ();
+        List<MoonIcefield.Site> iceSites = null;
+        List<MoonHighlands.Site> crowns = null;
+        List<MoonLavaTubes.Site> networks = null;
+        int[] regionRow = new int[QuartPos.fromSection(1)];
         var pos = new BlockPos.MutableBlockPos();
         var p = config.palette();
-        for (int x = cp.getMinBlockX(); x <= cp.getMaxBlockX(); x++) {
-            for (int z = cp.getMinBlockZ(); z <= cp.getMaxBlockZ(); z++) {
-                int region = regions.applyAsInt(x, z);
-                boolean iceCover = surfaceRegions.applyAsInt(x, z) == 1;
-                if (region == 0 && !iceCover) continue;
+        for (int x = minX; x <= maxX; x++) {
+            if (QuartPos.quartLocal(x) == 0) {
+                for (int q = 0; q < regionRow.length; q++)
+                    regionRow[q] = regions.applyAsInt(x, minZ + QuartPos.toBlock(q));
+            }
+            for (int z = minZ; z <= maxZ; z++) {
+                int region = regionRow[QuartPos.fromBlock(z - minZ)];
+                if (region == 0) continue;
                 int surface = chunk.getHeight(Heightmap.Types.OCEAN_FLOOR_WG, x, z);
                 if (!chunk.getBlockState(pos.set(x, surface, z)).getFluidState().isEmpty()) continue;
-                if (region == 1 || iceCover) {
+                if (region == 1) {
+                    if (iceSites == null) iceSites = ice.sitesIn(minX, minZ, maxX, maxZ);
                     MoonIcefield.Column column = null;
                     for (var site : iceSites) {
                         column = site.sample(x, z, surface);
                         if (column != null) break;
                     }
-                    if (column == null && !iceCover) continue;
                     int floor = column == null ? surface : column.floor();
                     boolean route = column != null && column.route();
                     var iceMaterial = materials.ice(x, z);
@@ -260,8 +248,8 @@ public final class MoonGeologyTerrain {
                             chunk.setBlockState(pos.set(x, y, z), iceMaterial(p, iceMaterial.material(y, false, false)),
                                     false);
                     }
-                }
-                if (region == 2) {
+                } else if (region == 2) {
+                    if (crowns == null) crowns = highlands.sitesIn(minX, minZ, maxX, maxZ);
                     for (var crown : crowns) {
                         int target = crown.groundY(x, z, surface);
                         if (target != surface) {
@@ -281,6 +269,8 @@ public final class MoonGeologyTerrain {
                         }
                     }
                 } else if (region == 3) {
+                    if (networks == null) networks = tubes.sitesIn(minX, minZ, maxX, maxZ);
+                    if (networks.isEmpty()) continue;
                     List<MoonLavaTubes.Span> spans = new ArrayList<>();
                     for (var site : networks) spans.addAll(site.sample(x, z, surface));
                     if (spans.isEmpty()) continue;

@@ -68,7 +68,7 @@ public final class MoonCanyonLayout {
         int loZ = cell(minZ - reach), hiZ = cell(maxZ + reach);
         for (int cx = loX; cx <= hiX; cx++) {
             for (int cz = loZ; cz <= hiZ; cz++) {
-                site(cx, cz).filter(s -> s.touches(minX, minZ, maxX, maxZ)).ifPresent(result::add);
+                site(cx, cz, minX, minZ, maxX, maxZ).ifPresent(result::add);
             }
         }
         return result;
@@ -77,8 +77,8 @@ public final class MoonCanyonLayout {
     public Sample sample(int x, int z) {
         for (int cx = cell(x - reach); cx <= cell(x + reach); cx++) {
             for (int cz = cell(z - reach); cz <= cell(z + reach); cz++) {
-                Optional<Site> site = site(cx, cz);
-                if (site.isPresent() && site.get().touches(x, z, x, z)) {
+                Optional<Site> site = site(cx, cz, x, z, x, z);
+                if (site.isPresent()) {
                     Sample sample = site.get().sample(x, z);
                     if (sample != null) return sample;
                 }
@@ -105,16 +105,17 @@ public final class MoonCanyonLayout {
         return (int) Math.floor(coordinate / settings.cellSize());
     }
 
-    private Optional<Site> site(int x, int z) {
-        return accepted.asMap().computeIfAbsent(key(x, z), unused -> accept(x, z));
+    private Optional<Site> site(int x, int z, int minX, int minZ, int maxX, int maxZ) {
+        Site current = candidate(x, z);
+        if (!current.touches(minX, minZ, maxX, maxZ)) return Optional.empty();
+        return accepted.asMap().computeIfAbsent(key(x, z), unused -> accept(x, z, current));
     }
 
     private Site candidate(int x, int z) {
         return candidates.asMap().computeIfAbsent(key(x, z), unused -> new Site(x, z));
     }
 
-    private Optional<Site> accept(int x, int z) {
-        Site current = candidate(x, z);
+    private Optional<Site> accept(int x, int z, Site current) {
         if (unit(current.id + 1) >= settings.probability()) return Optional.empty();
         int neighbours = (int) Math.ceil(reach * 2 / settings.cellSize()) + 1;
         for (int dx = -neighbours; dx <= neighbours; dx++) {
@@ -137,9 +138,10 @@ public final class MoonCanyonLayout {
                 for (int side = -2; side <= 2; side++) {
                     double px = path.x[i] - path.nz(i) * buffer * side / 2;
                     double pz = path.z[i] + path.nx(i) * buffer * side / 2;
-                    if (suitability.applyAsDouble(px, pz) <= 0) return Optional.empty();
+                    double weight = suitability.applyAsDouble(px, pz);
+                    if (weight <= 0) return Optional.empty();
+                    if (side == 0) suitabilitySum += weight;
                 }
-                suitabilitySum += suitability.applyAsDouble(path.x[i], path.z[i]);
                 count++;
             }
             for (int end : new int[] { 0, path.x.length - 1 }) {

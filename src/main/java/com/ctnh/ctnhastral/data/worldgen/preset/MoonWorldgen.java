@@ -62,7 +62,6 @@ import com.ctnh.ctnhastral.data.worldgen.terrain.MoonIcefield;
 import com.ctnh.ctnhastral.data.worldgen.terrain.MoonLavaTubes;
 import com.ctnh.ctnhastral.data.worldgen.terrain.MoonSiliconLandscape;
 import com.ctnh.ctnhastral.data.worldgen.terrain.MoonSubsurfaceSea;
-import com.ctnh.ctnhastral.data.worldgen.terrain.MoonSurfaceTransition;
 import com.ctnh.ctnhastral.data.worldgen.terrain.TerrainNoise;
 import com.ctnh.ctnhastral.registry.sound.CAMusics;
 import com.ctnh.ctnhastral.registry.worldgen.MoonBlocks;
@@ -116,29 +115,13 @@ public final class MoonWorldgen {
     private static final float ICE_SPLIT = .27F;
     private static final float HIGHLAND_SPLIT = .30F;
     private static final float BASALT_SPLIT = -.30F;
+    private static final float ICE_CORE = ICE_SPLIT + .045F;
+    private static final float HIGHLAND_CORE = HIGHLAND_SPLIT + .055F;
+    private static final float BASALT_CORE = BASALT_SPLIT - .045F;
+    private static final float SILICATE_FRINGE = .035F;
+    private static final float REGOLITH_FRINGE = .025F;
 
     private static final Climate.Parameter FULL_RANGE = Climate.Parameter.span(-1.0F, 1.0F);
-
-    private static final Climate.Parameter MOON_YOUNG_REGOLITH = Climate.Parameter.span(-1.0F, MOON_REGOLITH_SPLIT);
-
-    private static final Climate.Parameter MOON_MATURE_REGOLITH = Climate.Parameter.span(MOON_REGOLITH_SPLIT, 1.0F);
-
-    private static final Climate.Parameter MOON_LOW_SILICATE = Climate.Parameter.span(-1.0F, MOON_SILICATE_SPLIT);
-
-    private static final Climate.Parameter MOON_HIGH_SILICATE = Climate.Parameter.span(MOON_SILICATE_SPLIT, 1.0F);
-
-    private static final Climate.ParameterPoint MOON_WASTELAND_PARAMETER = createSurfaceParameter(MOON_YOUNG_REGOLITH,
-            MOON_LOW_SILICATE,
-            FULL_RANGE);
-
-    private static final Climate.ParameterPoint MOON_SILICON_PLAINS_PARAMETER = createSurfaceParameter(FULL_RANGE,
-            MOON_HIGH_SILICATE,
-            FULL_RANGE);
-
-    private static final Climate.ParameterPoint MOONLIGHT_DESERT_PARAMETER = createSurfaceParameter(
-            MOON_MATURE_REGOLITH,
-            MOON_LOW_SILICATE,
-            FULL_RANGE);
 
     public static Map<ResourceKey<ConfiguredFeature<?, ?>>, ConfiguredFeature<?, ?>> configuredFeatures(HolderGetter<Biome> biomes) {
         Map<ResourceKey<ConfiguredFeature<?, ?>>, ConfiguredFeature<?, ?>> entries = new LinkedHashMap<>();
@@ -197,26 +180,49 @@ public final class MoonWorldgen {
         SurfaceRules.RuleSource moonStone = SurfaceRules.state(MoonBlocks.MOON_STONE.getDefaultState());
         SurfaceRules.RuleSource moonSand = SurfaceRules.state(MoonBlocks.MOON_SAND.getDefaultState());
         SurfaceRules.RuleSource moonRubble = SurfaceRules.state(MoonBlocks.MOON_COBBLESTONE.getDefaultState());
+        SurfaceRules.RuleSource dustyIce = SurfaceRules.state(MoonBlocks.MOON_DUSTY_ICE.getDefaultState());
+        SurfaceRules.RuleSource brokenAnorthosite = SurfaceRules
+                .state(MoonBlocks.MOON_BROKEN_ANORTHOSITE.getDefaultState());
+        SurfaceRules.RuleSource basalt = SurfaceRules.state(Blocks.BASALT.defaultBlockState());
+        SurfaceRules.ConditionSource exposed = SurfaceRules.noiseCondition(Noises.SURFACE, .14);
+        SurfaceRules.ConditionSource deposits = SurfaceRules.noiseCondition(Noises.SURFACE_SECONDARY, -.48, .10);
+
+        SurfaceRules.RuleSource transition = SurfaceRules.sequence(
+                SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOON_ICEFIELD_MARGIN),
+                        SurfaceRules.sequence(SurfaceRules.ifTrue(exposed, moonRubble),
+                                SurfaceRules.ifTrue(deposits, dustyIce))),
+                SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOON_HIGHLAND_FOOTHILLS),
+                        SurfaceRules.sequence(SurfaceRules.ifTrue(exposed, brokenAnorthosite),
+                                SurfaceRules.ifTrue(deposits, moonRubble))),
+                SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOON_BASALT_MARGIN),
+                        SurfaceRules.sequence(SurfaceRules.ifTrue(exposed, basalt),
+                                SurfaceRules.ifTrue(deposits, moonRubble))),
+                SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOON_SILICON_FRINGE),
+                        SurfaceRules.sequence(SurfaceRules.ifTrue(exposed, moonRubble),
+                                SurfaceRules.ifTrue(deposits,
+                                        SurfaceRules.state(MoonBlocks.SILICON_GRAVEL.getDefaultState())))),
+                SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOON_DUST_FLATS),
+                        SurfaceRules.sequence(SurfaceRules.ifTrue(exposed, moonRubble),
+                                SurfaceRules.ifTrue(deposits, moonSand))));
 
         return SurfaceRules.sequence(
+                SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR,
+                        SurfaceRules.ifTrue(SurfaceRules.abovePreliminarySurface(), transition)),
                 SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOON_SHADOW_ICEFIELD),
                         SurfaceRules.sequence(
-                                SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR,
-                                        SurfaceRules.state(MoonBlocks.MOON_DUSTY_ICE.getDefaultState())),
+                                SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR, dustyIce),
                                 SurfaceRules.ifTrue(SurfaceRules.stoneDepthCheck(16, false, 0, CaveSurface.FLOOR),
                                         SurfaceRules.state(MoonBlocks.MOON_DENSE_ICE.getDefaultState())))),
                 SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOON_HIGHLANDS),
                         SurfaceRules.sequence(
                                 SurfaceRules.ifTrue(SurfaceRules.ON_FLOOR,
                                         SurfaceRules.ifTrue(SurfaceRules.noiseCondition(Noises.SURFACE, -.16, .12),
-                                                SurfaceRules
-                                                        .state(MoonBlocks.MOON_BROKEN_ANORTHOSITE.getDefaultState()))),
+                                                brokenAnorthosite)),
                                 SurfaceRules.state(MoonBlocks.MOON_ANORTHOSITE.getDefaultState()))),
                 SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOON_BASALT_PLATEAU,
                         WorldgenKeys.Biomes.MOON_LAVA_TUBES),
                         SurfaceRules.sequence(
-                                SurfaceRules.ifTrue(SurfaceRules.steep(),
-                                        SurfaceRules.state(Blocks.BASALT.defaultBlockState())),
+                                SurfaceRules.ifTrue(SurfaceRules.steep(), basalt),
                                 SurfaceRules.state(Blocks.SMOOTH_BASALT.defaultBlockState()))),
                 SurfaceRules.ifTrue(SurfaceRules.isBiome(WorldgenKeys.Biomes.MOONLIGHT_DESERT),
                         SurfaceRules.sequence(
@@ -253,19 +259,25 @@ public final class MoonWorldgen {
 
     private static Biome moonWasteland(HolderGetter<PlacedFeature> placedFeatures,
                                        HolderGetter<ConfiguredWorldCarver<?>> carvers) {
-        var biomeBuilder = moonFeatures(placedFeatures, carvers);
+        var biomeBuilder = moonFeatures(placedFeatures, carvers)
+                .addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS,
+                        WorldgenKeys.PlacedFeatures.MOON_WASTELAND_ROCKS);
         return WorldgenBiomes.barren(biomeBuilder, 0x6b8891, 0x314248, 0x0f1118, 0x1a2334, -0.4F, CAMusics.ASTRAL_BGM);
     }
 
     private static Biome moonSiliconPlains(HolderGetter<PlacedFeature> placedFeatures,
                                            HolderGetter<ConfiguredWorldCarver<?>> carvers) {
-        var biomeBuilder = moonFeatures(placedFeatures, carvers);
+        var biomeBuilder = moonFeatures(placedFeatures, carvers)
+                .addFeature(GenerationStep.Decoration.RAW_GENERATION,
+                        WorldgenKeys.PlacedFeatures.MOON_SILICON_LANDSCAPE);
         return WorldgenBiomes.barren(biomeBuilder, 0x8ea0b0, 0x46505a, 0x141822, 0x29344f, -0.2F, CAMusics.ASTRAL_BGM);
     }
 
     private static Biome moonlightDesert(HolderGetter<PlacedFeature> placedFeatures,
                                          HolderGetter<ConfiguredWorldCarver<?>> carvers) {
-        var biomeBuilder = moonFeatures(placedFeatures, carvers);
+        var biomeBuilder = moonFeatures(placedFeatures, carvers)
+                .addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS,
+                        WorldgenKeys.PlacedFeatures.MOONLIGHT_DESERT);
         return WorldgenBiomes.barren(biomeBuilder, 0xc8c2a6, 0x5e5a4d, 0x151515, 0x323a4f, 0.1F, CAMusics.ASTRAL_BGM);
     }
 
@@ -282,62 +294,46 @@ public final class MoonWorldgen {
         entries.put(WorldgenKeys.Biomes.MOON_WASTELAND, moonWasteland(placedFeatures, carvers));
         entries.put(WorldgenKeys.Biomes.MOON_SILICON_PLAINS, moonSiliconPlains(placedFeatures, carvers));
         entries.put(WorldgenKeys.Biomes.MOONLIGHT_DESERT, moonlightDesert(placedFeatures, carvers));
+        entries.put(WorldgenKeys.Biomes.MOON_SILICON_FRINGE, regionalBiome(moonFeatures(placedFeatures, carvers)
+                .addFeature(GenerationStep.Decoration.RAW_GENERATION,
+                        WorldgenKeys.PlacedFeatures.MOON_SILICON_LANDSCAPE)
+                .addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS,
+                        WorldgenKeys.PlacedFeatures.MOON_WASTELAND_ROCKS),
+                0x798c96, -.3F));
+        entries.put(WorldgenKeys.Biomes.MOON_DUST_FLATS, regionalBiome(moonFeatures(placedFeatures, carvers)
+                .addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS, WorldgenKeys.PlacedFeatures.MOONLIGHT_DESERT)
+                .addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS,
+                        WorldgenKeys.PlacedFeatures.MOON_WASTELAND_ROCKS),
+                0x938e7a, -.15F));
         entries.put(WorldgenKeys.Biomes.MOON_CRATER, moonCrater(placedFeatures, carvers));
         entries.put(WorldgenKeys.Biomes.MOON_CANYON, WorldgenBiomes.barren(
                 new BiomeGenerationSettings.Builder(placedFeatures, carvers),
                 0x77818a, 0x343a40, 0x0f1118, 0x1a2334, -0.4F, CAMusics.ASTRAL_BGM));
-        entries.put(WorldgenKeys.Biomes.MOON_SHADOW_ICEFIELD, regionalBiome(placedFeatures, carvers, 0xa8c5d5, -0.5F));
-        entries.put(WorldgenKeys.Biomes.MOON_HIGHLANDS, regionalBiome(placedFeatures, carvers, 0xc4c2b9, -0.4F));
-        entries.put(WorldgenKeys.Biomes.MOON_BASALT_PLATEAU, regionalBiome(placedFeatures, carvers, 0x485060, -0.3F));
-        entries.put(WorldgenKeys.Biomes.MOON_LAVA_TUBES, regionalBiome(placedFeatures, carvers, 0x323840, -0.3F));
+        entries.put(WorldgenKeys.Biomes.MOON_SHADOW_ICEFIELD,
+                regionalBiome(moonFeatures(placedFeatures, carvers), 0xa8c5d5, -.5F));
+        entries.put(WorldgenKeys.Biomes.MOON_ICEFIELD_MARGIN,
+                regionalBiome(moonFeatures(placedFeatures, carvers), 0x899da8, -.4F));
+        entries.put(WorldgenKeys.Biomes.MOON_HIGHLANDS,
+                regionalBiome(moonFeatures(placedFeatures, carvers), 0xc4c2b9, -.4F));
+        entries.put(WorldgenKeys.Biomes.MOON_HIGHLAND_FOOTHILLS,
+                regionalBiome(moonFeatures(placedFeatures, carvers), 0x9d9b96, -.4F));
+        entries.put(WorldgenKeys.Biomes.MOON_BASALT_PLATEAU,
+                regionalBiome(moonFeatures(placedFeatures, carvers), 0x485060, -.3F));
+        entries.put(WorldgenKeys.Biomes.MOON_BASALT_MARGIN,
+                regionalBiome(moonFeatures(placedFeatures, carvers), 0x646973, -.4F));
+        entries.put(WorldgenKeys.Biomes.MOON_LAVA_TUBES,
+                regionalBiome(moonFeatures(placedFeatures, carvers), 0x323840, -.3F));
         return entries;
     }
 
-    private static Biome regionalBiome(HolderGetter<PlacedFeature> placedFeatures,
-                                       HolderGetter<ConfiguredWorldCarver<?>> carvers, int color, float temperature) {
-        var builder = moonFeatures(placedFeatures, carvers);
+    private static Biome regionalBiome(BiomeGenerationSettings.Builder builder, int color, float temperature) {
         return WorldgenBiomes.barren(builder, color, 0x343c49, 0x0b0d13, 0x1a2334, temperature, CAMusics.ASTRAL_BGM);
     }
 
     private static BiomeGenerationSettings.Builder moonFeatures(HolderGetter<PlacedFeature> features,
                                                                 HolderGetter<ConfiguredWorldCarver<?>> carvers) {
-        var builder = new BiomeGenerationSettings.Builder(features, carvers);
-        builder.addFeature(GenerationStep.Decoration.RAW_GENERATION, WorldgenKeys.PlacedFeatures.MOON_CRATER);
-        builder.addFeature(GenerationStep.Decoration.RAW_GENERATION,
-                WorldgenKeys.PlacedFeatures.MOON_SILICON_LANDSCAPE);
-        builder.addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS, WorldgenKeys.PlacedFeatures.MOONLIGHT_DESERT);
-        builder.addFeature(GenerationStep.Decoration.LOCAL_MODIFICATIONS,
-                WorldgenKeys.PlacedFeatures.MOON_WASTELAND_ROCKS);
-        return builder;
-    }
-
-    private static MoonSurfaceTransition.Configuration surfaceTransition(HolderGetter<Biome> biomes) {
-        return new MoonSurfaceTransition.Configuration(List.of(
-                biomes.getOrThrow(WorldgenKeys.Biomes.MOON_WASTELAND),
-                biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SILICON_PLAINS),
-                biomes.getOrThrow(WorldgenKeys.Biomes.MOONLIGHT_DESERT),
-                biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SHADOW_ICEFIELD),
-                biomes.getOrThrow(WorldgenKeys.Biomes.MOON_HIGHLANDS),
-                biomes.getOrThrow(WorldgenKeys.Biomes.MOON_BASALT_PLATEAU)),
-                List.of(
-                        MoonBlocks.MOON_COBBLESTONE.getDefaultState(), MoonBlocks.SILICON_GRAVEL.getDefaultState(),
-                        MoonBlocks.MOON_SAND.getDefaultState(), MoonBlocks.MOON_DUSTY_ICE.getDefaultState(),
-                        MoonBlocks.MOON_BROKEN_ANORTHOSITE.getDefaultState(),
-                        MoonBlocks.MOON_COBBLESTONE.getDefaultState()),
-                new MoonSurfaceTransition.Settings(transitionBand(ICE_SPLIT, 112),
-                        transitionBand(HIGHLAND_SPLIT, 80),
-                        transitionBand(BASALT_SPLIT, 96),
-                        transitionBand(MOON_SILICATE_SPLIT, 72),
-                        transitionBand(MOON_REGOLITH_SPLIT, 80),
-                        16, 30, 7, 10.8,
-                        new MoonSurfaceTransition.Ramp(.15, .92), new MoonSurfaceTransition.Ramp(.05, .95),
-                        new MoonSurfaceTransition.Ramp(.75, .98)));
-    }
-
-    private static MoonSurfaceTransition.Band transitionBand(float threshold, int halfWidth) {
-        // Use the same quantized boundary as the native climate table.
-        return new MoonSurfaceTransition.Band(Climate.quantizeCoord(threshold) / (double) Climate.quantizeCoord(1),
-                halfWidth);
+        return new BiomeGenerationSettings.Builder(features, carvers)
+                .addFeature(GenerationStep.Decoration.RAW_GENERATION, WorldgenKeys.PlacedFeatures.MOON_CRATER);
     }
 
     private static DensityFunction curve(DensityFunction coordinate, float... points) {
@@ -349,24 +345,38 @@ public final class MoonWorldgen {
     }
 
     private static List<Pair<Climate.ParameterPoint, Holder<Biome>>> surfaceBiomes(HolderGetter<Biome> biomes) {
+        var ice = Climate.Parameter.span(ICE_CORE, 1);
+        var iceMargin = Climate.Parameter.span(ICE_SPLIT, ICE_CORE);
+        var notIce = Climate.Parameter.span(-1, ICE_SPLIT);
+        var middle = Climate.Parameter.span(BASALT_SPLIT, HIGHLAND_SPLIT);
+        var lowSilicate = Climate.Parameter.span(-1, MOON_SILICATE_SPLIT - SILICATE_FRINGE);
+        var highSilicate = Climate.Parameter.span(MOON_SILICATE_SPLIT + SILICATE_FRINGE, 1);
+        var siliconFringe = Climate.Parameter.span(MOON_SILICATE_SPLIT - SILICATE_FRINGE,
+                MOON_SILICATE_SPLIT + SILICATE_FRINGE);
         List<Pair<Climate.ParameterPoint, Holder<Biome>>> result = new ArrayList<>();
-        Climate.Parameter notIce = Climate.Parameter.span(-1, ICE_SPLIT);
-        Climate.Parameter middle = Climate.Parameter.span(BASALT_SPLIT, HIGHLAND_SPLIT);
-        result.add(Pair.of(Climate.parameters(FULL_RANGE, FULL_RANGE, FULL_RANGE, FULL_RANGE, FULL_RANGE,
-                Climate.Parameter.span(ICE_SPLIT, 1), 0), biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SHADOW_ICEFIELD)));
-        result.add(Pair.of(Climate.parameters(FULL_RANGE, FULL_RANGE, FULL_RANGE,
-                Climate.Parameter.span(HIGHLAND_SPLIT, 1), FULL_RANGE, notIce, 0),
-                biomes.getOrThrow(WorldgenKeys.Biomes.MOON_HIGHLANDS)));
-        result.add(Pair.of(Climate.parameters(FULL_RANGE, FULL_RANGE, FULL_RANGE,
-                Climate.Parameter.span(-1, BASALT_SPLIT), FULL_RANGE, notIce, 0),
-                biomes.getOrThrow(WorldgenKeys.Biomes.MOON_BASALT_PLATEAU)));
-        for (var entry : List.of(Pair.of(MOON_WASTELAND_PARAMETER, WorldgenKeys.Biomes.MOON_WASTELAND),
-                Pair.of(MOON_SILICON_PLAINS_PARAMETER, WorldgenKeys.Biomes.MOON_SILICON_PLAINS),
-                Pair.of(MOONLIGHT_DESERT_PARAMETER, WorldgenKeys.Biomes.MOONLIGHT_DESERT))) {
-            var p = entry.getFirst();
-            result.add(Pair.of(Climate.parameters(p.temperature(), p.humidity(), FULL_RANGE,
-                    middle, FULL_RANGE, notIce, 0), biomes.getOrThrow(entry.getSecond())));
-        }
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SHADOW_ICEFIELD),
+                FULL_RANGE, FULL_RANGE, FULL_RANGE, ice));
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_ICEFIELD_MARGIN),
+                FULL_RANGE, FULL_RANGE, FULL_RANGE, iceMargin));
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_HIGHLANDS),
+                FULL_RANGE, FULL_RANGE, Climate.Parameter.span(HIGHLAND_CORE, 1), notIce));
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_HIGHLAND_FOOTHILLS),
+                FULL_RANGE, FULL_RANGE, Climate.Parameter.span(HIGHLAND_SPLIT, HIGHLAND_CORE), notIce));
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_BASALT_PLATEAU),
+                FULL_RANGE, FULL_RANGE, Climate.Parameter.span(-1, BASALT_CORE), notIce));
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_BASALT_MARGIN),
+                FULL_RANGE, FULL_RANGE, Climate.Parameter.span(BASALT_CORE, BASALT_SPLIT), notIce));
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SILICON_PLAINS),
+                FULL_RANGE, highSilicate, middle, notIce));
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SILICON_FRINGE),
+                FULL_RANGE, siliconFringe, middle, notIce));
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_WASTELAND),
+                Climate.Parameter.span(-1, MOON_REGOLITH_SPLIT - REGOLITH_FRINGE), lowSilicate, middle, notIce));
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_DUST_FLATS),
+                Climate.Parameter.span(MOON_REGOLITH_SPLIT - REGOLITH_FRINGE, MOON_REGOLITH_SPLIT + REGOLITH_FRINGE),
+                lowSilicate, middle, notIce));
+        result.add(surfaceBiome(biomes.getOrThrow(WorldgenKeys.Biomes.MOONLIGHT_DESERT),
+                Climate.Parameter.span(MOON_REGOLITH_SPLIT + REGOLITH_FRINGE, 1), lowSilicate, middle, notIce));
         return result;
     }
 
@@ -404,10 +414,12 @@ public final class MoonWorldgen {
                         MoonBlocks.LAYERED_MOONLIGHT_CRYSTAL.getDefaultState(), 6, 28));
     }
 
-    private static Climate.ParameterPoint createSurfaceParameter(Climate.Parameter temperature,
-                                                                 Climate.Parameter humidity,
-                                                                 Climate.Parameter continentalness) {
-        return Climate.parameters(temperature, humidity, continentalness, FULL_RANGE, FULL_RANGE, FULL_RANGE, 0.0F);
+    private static Pair<Climate.ParameterPoint, Holder<Biome>> surfaceBiome(Holder<Biome> biome,
+                                                                            Climate.Parameter regolith,
+                                                                            Climate.Parameter silicate,
+                                                                            Climate.Parameter uplift,
+                                                                            Climate.Parameter ice) {
+        return Pair.of(Climate.parameters(regolith, silicate, FULL_RANGE, uplift, FULL_RANGE, ice, 0), biome);
     }
 
     public static Map<ResourceKey<DensityFunction>, DensityFunction> densityFunctions(HolderGetter<NormalNoise.NoiseParameters> noises,
@@ -739,17 +751,21 @@ public final class MoonWorldgen {
                                 surfaceBiomes(biomes))),
                                 biomes.getOrThrow(WorldgenKeys.Biomes.MOON_CRATER),
                                 HolderSet.direct(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SHADOW_ICEFIELD),
-                                        biomes.getOrThrow(WorldgenKeys.Biomes.MOON_BASALT_PLATEAU)),
+                                        biomes.getOrThrow(WorldgenKeys.Biomes.MOON_ICEFIELD_MARGIN),
+                                        biomes.getOrThrow(WorldgenKeys.Biomes.MOON_BASALT_PLATEAU),
+                                        biomes.getOrThrow(WorldgenKeys.Biomes.MOON_BASALT_MARGIN)),
                                 CRATERS,
                                 biomes.getOrThrow(WorldgenKeys.Biomes.MOON_CANYON), CANYONS,
                                 HolderSet.direct(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_WASTELAND),
-                                        biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SILICON_PLAINS)),
+                                        biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SILICON_PLAINS),
+                                        biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SILICON_FRINGE),
+                                        biomes.getOrThrow(WorldgenKeys.Biomes.MOON_DUST_FLATS)),
                                 new MoonCanyonTerrain.Configuration(MoonBlocks.MOON_STONE.getDefaultState(),
                                         Blocks.SMOOTH_BASALT.defaultBlockState(),
                                         MoonBlocks.MOON_COBBLESTONE.getDefaultState(),
                                         MoonBlocks.MOON_SAND.getDefaultState(), 7),
                                 HolderSet.direct(biomes.getOrThrow(WorldgenKeys.Biomes.MOON_SILICON_PLAINS)),
-                                SILICON_LANDSCAPE, geology(biomes), surfaceTransition(biomes)),
+                                SILICON_LANDSCAPE, geology(biomes)),
                         noiseSettings.getOrThrow(WorldgenKeys.NoiseSettings.MOON))));
         return entries;
     }
@@ -762,6 +778,9 @@ public final class MoonWorldgen {
                         WorldgenKeys.Biomes.MOON_WASTELAND, WorldgenKeys.Biomes.MOON_SILICON_PLAINS,
                         WorldgenKeys.Biomes.MOONLIGHT_DESERT, WorldgenKeys.Biomes.MOON_SHADOW_ICEFIELD,
                         WorldgenKeys.Biomes.MOON_HIGHLANDS, WorldgenKeys.Biomes.MOON_BASALT_PLATEAU,
+                        WorldgenKeys.Biomes.MOON_SILICON_FRINGE, WorldgenKeys.Biomes.MOON_DUST_FLATS,
+                        WorldgenKeys.Biomes.MOON_ICEFIELD_MARGIN, WorldgenKeys.Biomes.MOON_HIGHLAND_FOOTHILLS,
+                        WorldgenKeys.Biomes.MOON_BASALT_MARGIN,
                         WorldgenKeys.Biomes.MOON_CRATER, WorldgenKeys.Biomes.MOON_CANYON,
                         WorldgenKeys.Biomes.MOON_LAVA_TUBES).stream().map(biomes::getOrThrow).toList()),
                         Map.of(), GenerationStep.Decoration.RAW_GENERATION, TerrainAdjustment.NONE),
