@@ -6,6 +6,7 @@ import net.minecraftforge.client.event.RegisterColorHandlersEvent;
 import net.minecraftforge.client.event.RegisterDimensionSpecialEffectsEvent;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import com.ctnh.ctnhastral.CTNHAstral;
@@ -14,6 +15,8 @@ import com.ctnh.ctnhastral.client.render.MoonEffects;
 import com.ctnh.ctnhastral.client.render.OverworldPlanetSky;
 import com.ctnh.ctnhastral.client.render.SiliconCrystalColors;
 import com.ctnh.ctnhastral.common.CommonProxy;
+import com.ctnh.ctnhastral.common.ore.OreKind;
+import com.ctnh.ctnhastral.registry.worldgen.AstralOreItems;
 import com.ctnh.ctnhastral.registry.worldgen.MoonBlocks;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import lombok.Getter;
@@ -53,6 +56,16 @@ public class ClientProxy extends CommonProxy {
             return SiliconCrystalColors.color(0, 80, 0, saturation);
         }, MoonBlocks.IRIDESCENT_SILICON_CRYSTAL.asItem(), MoonBlocks.SILICON_CRUST.asItem(),
                 MoonBlocks.SILICON_GRAVEL.asItem());
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void registerRawMetalColors(RegisterColorHandlersEvent.Item event) {
+        // The three vanilla metal textures already include their colors.
+        for (var grade : AstralOreItems.CUSTOM_GRADES) {
+            event.register((stack, layer) -> -1, AstralOreItems.raw(OreKind.COPPER, grade).getItem(),
+                    AstralOreItems.raw(OreKind.IRON, grade).getItem(),
+                    AstralOreItems.raw(OreKind.GOLD, grade).getItem());
+        }
     }
 
     @Getter

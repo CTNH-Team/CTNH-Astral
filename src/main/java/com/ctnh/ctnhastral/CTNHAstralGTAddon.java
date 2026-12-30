@@ -6,12 +6,15 @@ import com.gregtechceu.gtceu.api.registry.registrate.GTRegistrate;
 
 import net.minecraft.data.recipes.FinishedRecipe;
 
+import com.ctnh.ctnhastral.common.ore.PlanetMiningTools;
 import com.ctnh.ctnhastral.data.CAElements;
 import com.ctnh.ctnhastral.data.CARecipes;
 import com.ctnh.ctnhastral.data.CATagPrefixes;
 import com.ctnh.ctnhastral.registry.CABlocks;
 import com.ctnh.ctnhastral.registry.CAItems;
 import com.ctnh.ctnhastral.registry.CTNHBlockInfo;
+import com.ctnh.ctnhastral.registry.worldgen.AstralOreBlocks;
+import com.ctnh.ctnhastral.registry.worldgen.AstralOreItems;
 
 import java.util.function.Consumer;
 
@@ -35,6 +38,9 @@ public class CTNHAstralGTAddon implements IGTAddon {
     public void registerTagPrefixes() {
         CABlocks.init();
         CAItems.init();
+        AstralOreItems.init();
+        AstralOreBlocks.init();
+        PlanetMiningTools.init();
         CTNHBlockInfo.init();
         CATagPrefixes.init();
     }

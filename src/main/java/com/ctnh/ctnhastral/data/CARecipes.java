@@ -7,6 +7,7 @@ import com.gregtechceu.gtceu.data.recipe.CustomTags;
 import net.minecraft.data.recipes.FinishedRecipe;
 
 import com.ctnh.ctnhastral.CTNHAstral;
+import com.ctnh.ctnhastral.common.ore.PlanetMiningTools;
 import com.ctnh.ctnhastral.registry.CAMachines;
 import com.ctnh.ctnhastral.registry.CARecipeTypes;
 
@@ -32,6 +33,8 @@ import static com.gregtechceu.gtceu.common.data.GTItems.SENSOR_MV;
 public class CARecipes {
 
     public static void init(Consumer<FinishedRecipe> consumer) {
+        AstralOreRecipes.init(consumer);
+        PlanetMiningTools.addRecipes(consumer);
         assemblerRecipes(consumer);
         CARecipeTypes.ROCKET_ASSEMBLY_PLATFORM_RECIPE.recipeBuilder(CTNHAstral.id("rocket_assemble"))
                 .inputFluids(GTMaterials.Lubricant.getFluid(250))
