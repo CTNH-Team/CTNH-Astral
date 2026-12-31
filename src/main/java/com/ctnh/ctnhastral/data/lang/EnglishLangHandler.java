@@ -5,10 +5,17 @@ import com.tterrag.registrate.providers.RegistrateLangProvider;
 public class EnglishLangHandler {
 
     public static void init(RegistrateLangProvider provider) {
+        provider.add("emi.ctnhastral.vein.both", "Shallow and deep");
+        provider.add("emi.ctnhastral.vein.deep", "Deep");
+        provider.add("emi.ctnhastral.vein.tube", "Near tube floor");
+        provider.add("emi.ctnhastral.vein.deep_bedrock", "Bedrock: deep only");
+        provider.add("emi.ctnhastral.vein.bedrock", "Bedrock: possible");
         provider.add("biome.ctnhastral.moon_crater", "Lunar Crater");
         provider.add("biome.ctnhastral.moon_canyon", "Moonscar Canyon");
         provider.add("biome.ctnhastral.moon_shadow_icefield", "Shadowed Icefield");
         provider.add("biome.ctnhastral.moon_highlands", "Lunar Highlands");
+        provider.add("biome.ctnhastral.moon_wasteland", "Lunar Wasteland");
+        provider.add("biome.ctnhastral.moon_silicon_plains", "Silicon Plains");
         provider.add("biome.ctnhastral.moon_basalt_plateau", "Basalt Plateau");
         provider.add("biome.ctnhastral.moon_lava_tubes", "Lunar Lava Tubes");
         provider.add("structure.ctnhastral.moon_subsurface_sea", "Subsurface Salt Sea");

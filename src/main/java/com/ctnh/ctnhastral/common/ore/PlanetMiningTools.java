@@ -26,6 +26,7 @@ import net.minecraft.world.level.block.Blocks;
 
 import com.ctnh.ctnhastral.CTNHAstral;
 import com.ctnh.ctnhastral.data.worldgen.ore.PlanetOres;
+import com.ctnh.ctnhastral.data.worldgen.ore.PlanetVeinLayout;
 import com.ctnh.ctnhastral.registry.worldgen.AstralOreBlocks;
 import com.tterrag.registrate.util.entry.ItemEntry;
 
@@ -134,25 +135,22 @@ public final class PlanetMiningTools {
 
         private static void survey(ServerLevel level, Player player) {
             ChunkPos chunk = player.chunkPosition();
-            var site = PlanetOres.site(level, chunk.x, chunk.z);
-            if (site == null) {
+            boolean shallow = report(level, player, PlanetOres.shallowSite(level, chunk.x, chunk.z));
+            boolean deep = report(level, player, PlanetOres.site(level, chunk.x, chunk.z));
+            if (!shallow && !deep)
                 player.displayClientMessage(Component.translatable(KEY + "none"), true);
-                return;
-            }
+        }
+
+        private static boolean report(ServerLevel level, Player player, PlanetVeinLayout.Site site) {
+            if (site == null) return false;
             int[] counts = PlanetReserves.composition(level, site.id());
-            int total = Arrays.stream(counts).sum();
-            if (counts.length == 0) {
-                player.displayClientMessage(Component.translatable(KEY + "none"), true);
-                return;
-            }
+            if (counts.length == 0) return false;
             if (!PlanetReserves.ready(level, site.id(), site.size() * site.size())) {
                 player.displayClientMessage(Component.translatable(KEY + "partial"), true);
-                return;
+                return true;
             }
-            if (total == 0) {
-                player.displayClientMessage(Component.translatable(KEY + "none"), true);
-                return;
-            }
+            int total = Arrays.stream(counts).sum();
+            if (total == 0) return false;
             // Read the initial distribution, not the ore blocks left after hand mining.
             int[] grades = new int[3];
             var minerals = Component.empty();
@@ -168,7 +166,8 @@ public final class PlanetMiningTools {
                 minerals.append(kind.material().getLocalizedName()).append(" " + percent(amount, total) + "%");
             }
             var vein = PlanetOres.plan(level, site).vein();
-            player.displayClientMessage(Component.translatable("vein.ctnhastral." + vein.id)
+            player.displayClientMessage(Component.literal(site.shallow() ? "↑ " : "↓ ")
+                    .append(Component.translatable("vein.ctnhastral." + vein.id))
                     .append(" | ").append(minerals).withStyle(ChatFormatting.AQUA), false);
             player.displayClientMessage(Component.translatable(KEY + "grades", site.size(), site.size(),
                     percent(grades[0], total), percent(grades[1], total), percent(grades[2], total)), false);
@@ -176,6 +175,7 @@ public final class PlanetMiningTools {
                     Component.translatable(KEY + "bedrock", site.bedrockChunkX(), site.bedrockChunkZ(),
                             PlanetReserves.remaining(level, site.id())) :
                     Component.translatable(KEY + "absent"), false);
+            return true;
         }
 
         private static double percent(int count, int total) {

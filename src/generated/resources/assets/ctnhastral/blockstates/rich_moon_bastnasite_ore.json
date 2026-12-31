@@ -1,0 +1,235 @@
+{
+  "variants": {
+    "host=astral_cobblestone": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/astral_cobblestone"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/astral_cobblestone_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/astral_cobblestone_2"
+      }
+    ],
+    "host=astral_stone": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/astral_stone"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/astral_stone_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/astral_stone_2"
+      }
+    ],
+    "host=black_basalt": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/black_basalt"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/black_basalt_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/black_basalt_2"
+      }
+    ],
+    "host=deep_moon_basalt": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/deep_moon_basalt"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/deep_moon_basalt_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/deep_moon_basalt_2"
+      }
+    ],
+    "host=deep_moon_fractured_basalt": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/deep_moon_fractured_basalt"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/deep_moon_fractured_basalt_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/deep_moon_fractured_basalt_2"
+      }
+    ],
+    "host=deep_moon_vesicular_basalt": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/deep_moon_vesicular_basalt"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/deep_moon_vesicular_basalt_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/deep_moon_vesicular_basalt_2"
+      }
+    ],
+    "host=hematite_soil": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/hematite_soil"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/hematite_soil_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/hematite_soil_2"
+      }
+    ],
+    "host=mars_stone": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/mars_stone"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/mars_stone_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/mars_stone_2"
+      }
+    ],
+    "host=moon_anorthosite": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_anorthosite"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_anorthosite_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_anorthosite_2"
+      }
+    ],
+    "host=moon_basalt": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_basalt"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_basalt_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_basalt_2"
+      }
+    ],
+    "host=moon_broken_anorthosite": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_broken_anorthosite"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_broken_anorthosite_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_broken_anorthosite_2"
+      }
+    ],
+    "host=moon_cobblestone": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_cobblestone"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_cobblestone_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_cobblestone_2"
+      }
+    ],
+    "host=moon_cooled_basalt": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_cooled_basalt"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_cooled_basalt_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_cooled_basalt_2"
+      }
+    ],
+    "host=moon_fractured_basalt": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_fractured_basalt"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_fractured_basalt_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_fractured_basalt_2"
+      }
+    ],
+    "host=moon_stone": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_stone"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_stone_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_stone_2"
+      }
+    ],
+    "host=moon_vesicular_basalt": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_vesicular_basalt"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_vesicular_basalt_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/moon_vesicular_basalt_2"
+      }
+    ],
+    "host=obsidian_channel": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/obsidian_channel"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/obsidian_channel_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/obsidian_channel_2"
+      }
+    ],
+    "host=rust_block": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/rust_block"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/rust_block_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/rust_block_2"
+      }
+    ],
+    "host=silicon_breccia": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/silicon_breccia"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/silicon_breccia_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/silicon_breccia_2"
+      }
+    ],
+    "host=silicon_crust": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/silicon_crust"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/silicon_crust_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/silicon_crust_2"
+      }
+    ],
+    "host=sulfuric_crust": [
+      {
+        "model": "ctnhastral:block/ore/fine/rich/sulfuric_crust"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/sulfuric_crust_1"
+      },
+      {
+        "model": "ctnhastral:block/ore/fine/rich/sulfuric_crust_2"
+      }
+    ]
+  }
+}

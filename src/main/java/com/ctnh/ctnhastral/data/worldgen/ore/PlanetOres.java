@@ -3,12 +3,10 @@ package com.ctnh.ctnhastral.data.worldgen.ore;
 import com.gregtechceu.gtceu.common.data.GTMaterialBlocks;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Holder;
 import net.minecraft.core.QuartPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.WorldGenLevel;
-import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -28,8 +26,6 @@ import com.ctnh.ctnhastral.data.worldgen.biome.MoonBiomeSource;
 import com.ctnh.ctnhastral.data.worldgen.terrain.TerrainNoise;
 import com.ctnh.ctnhastral.registry.worldgen.AstralOreBlocks;
 
-import static com.ctnh.ctnhastral.common.ore.MoonVein.*;
-
 /** One deposit plan per footprint. Only the decorated chunk is read or modified. */
 @Mod.EventBusSubscriber(modid = CTNHAstral.MODID)
 public final class PlanetOres {
@@ -40,22 +36,17 @@ public final class PlanetOres {
         return level.dimension().location().equals(Dimensions.MOON.location());
     }
 
-    public static PlanetVeinLayout.Site site(ServerLevel level, int chunkX, int chunkZ) {
-        if (!isMoon(level)) return null;
+    private static PlanetVeinLayout layout(ServerLevel level) {
         long seed = level.getSeed() ^ TerrainNoise.mix(Dimensions.MOON.location().hashCode());
-        return new PlanetVeinLayout(seed).at(chunkX, chunkZ);
+        return new PlanetVeinLayout(seed);
     }
 
-    private static MoonVein vein(Holder<Biome> biome, long id) {
-        if (biome.is(Biomes.MOON_LAVA_TUBES)) return MAGNETITE_ILMENITE_COPPER;
-        if (biome.is(Biomes.MOON_BASALT_PLATEAU)) return ILMENITE_MAGNETITE_IRON;
-        if (biome.is(Biomes.MOON_SILICON_PLAINS) || biome.is(Biomes.MOONLIGHT_DESERT))
-            return QUARTZ_COPPER_GOLD;
-        if (biome.is(Biomes.MOON_SHADOW_ICEFIELD)) return SALT_QUARTZ_IRON;
-        if (biome.is(Biomes.MOON_CRATER)) return IRON_MAGNETITE_GOLD;
-        if (biome.is(Biomes.MOON_HIGHLANDS)) return HEMATITE_QUARTZ_ILMENITE;
-        if (biome.is(Biomes.MOON_CANYON)) return COPPER_HEMATITE_GOLD;
-        return TerrainNoise.unit(id + 41) < .5 ? IRON_COPPER_GOLD : COPPER_QUARTZ_IRON;
+    public static PlanetVeinLayout.Site site(ServerLevel level, int chunkX, int chunkZ) {
+        return isMoon(level) ? layout(level).at(chunkX, chunkZ) : null;
+    }
+
+    public static PlanetVeinLayout.Site shallowSite(ServerLevel level, int chunkX, int chunkZ) {
+        return isMoon(level) ? layout(level).shallowAt(chunkX, chunkZ) : null;
     }
 
     public record Plan(int center, MoonVein vein) {}
@@ -66,18 +57,26 @@ public final class PlanetOres {
         var generator = source.getGenerator();
         var random = source.randomState();
         int bottom = level.getMinBuildHeight();
-        int surface = generator.getBaseHeight(cx, cz, Heightmap.Types.OCEAN_FLOOR_WG, level, random) - 1;
-        // Use the same native height in all chunks, including when the center isn't loaded yet.
-        double depth = TerrainNoise.unit(site.id() + 40);
-        int center = surface - (depth < .15 ? 1 : 6 + (int) (depth * (surface - bottom - 24)));
-        if (generator.getBiomeSource() instanceof MoonBiomeSource moon) {
+        var biomes = generator.getBiomeSource();
+        int surface = biomes instanceof MoonBiomeSource moon ? (int) Math.floor(moon.terrainFloor(cx, cz)) :
+                generator.getBaseHeight(cx, cz, Heightmap.Types.OCEAN_FLOOR_WG, level, random) - 1;
+        int qx = QuartPos.fromBlock(cx), qz = QuartPos.fromBlock(cz);
+        if (site.shallow()) {
+            var biome = biomes.getNoiseBiome(qx, QuartPos.fromBlock(surface), qz, random.sampler());
+            if (biomes instanceof MoonBiomeSource moon && biome.is(Biomes.MOON_SHADOW_ICEFIELD))
+                surface -= moon.geology().ice().settings().iceThickness();
+            var deep = site(level, site.minChunkX(), site.minChunkZ());
+            var below = deep == null ? null : plan(level, deep).vein();
+            return new Plan(site.centerY(surface, bottom), MoonVein.shallow(biome, site.id(), below));
+        }
+        int center = site.centerY(surface, bottom);
+        if (biomes instanceof MoonBiomeSource moon) {
             int floor = moon.geology().tubeFloor(cx, cz);
             if (floor != Integer.MAX_VALUE) center = floor + 1;
         }
         center = Math.max(bottom + 16, center);
-        var biome = generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(cx), QuartPos.fromBlock(center),
-                QuartPos.fromBlock(cz), random.sampler());
-        return new Plan(center, vein(biome, site.id()));
+        var biome = biomes.getNoiseBiome(qx, QuartPos.fromBlock(center), qz, random.sampler());
+        return new Plan(center, MoonVein.choose(biome, site.id(), site.size()));
     }
 
     @SubscribeEvent
@@ -112,9 +111,24 @@ public final class PlanetOres {
     public static void generate(WorldGenLevel world, ChunkAccess chunk) {
         var level = world.getLevel();
         var cp = chunk.getPos();
-        var site = site(level, cp.x, cp.z);
-        if (site == null) return;
-        var plan = plan(level, site);
+        var deep = site(level, cp.x, cp.z);
+        var shallow = shallowSite(level, cp.x, cp.z);
+        int ceiling = chunk.getMinBuildHeight() + 8;
+        if (deep != null) {
+            var plan = plan(level, deep);
+            generateLayer(world, chunk, deep, plan);
+            ceiling = plan.center() + 18;
+        }
+        if (shallow != null) {
+            var plan = plan(level, shallow);
+            // Leave intact rock between layers even at steep cliffs and collapsed lava tubes.
+            if (plan.center() - 4 > ceiling + 2) generateLayer(world, chunk, shallow, plan);
+        }
+    }
+
+    private static void generateLayer(WorldGenLevel world, ChunkAccess chunk, PlanetVeinLayout.Site site, Plan plan) {
+        var level = world.getLevel();
+        var cp = chunk.getPos();
         var vein = plan.vein();
 
         int[] counts = new int[OreKind.values().length * 3];
@@ -127,8 +141,9 @@ public final class PlanetOres {
         var cp = chunk.getPos();
         int bottom = chunk.getMinBuildHeight();
         var pos = new BlockPos.MutableBlockPos();
-        int min = site.hasBedrock() ? bottom + 1 : Math.max(bottom + 1, center - 18);
-        int max = Math.min(center + 18, chunk.getMaxBuildHeight() - 1);
+        int radius = site.shallow() ? 4 : 18;
+        int min = site.hasBedrock() ? bottom + 1 : Math.max(bottom + 1, center - radius);
+        int max = Math.min(center + radius, chunk.getMaxBuildHeight() - 1);
         boolean rooted = false;
         for (int x = cp.getMinBlockX(); x <= cp.getMaxBlockX(); x++) {
             for (int z = cp.getMinBlockZ(); z <= cp.getMaxBlockZ(); z++) {

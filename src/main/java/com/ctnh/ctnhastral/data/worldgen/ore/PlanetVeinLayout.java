@@ -17,6 +17,19 @@ public final class PlanetVeinLayout {
         this.seed = mix(seed ^ 0x41535452414C4F52L);
     }
 
+    /** Independent 1-chunk pockets. Even opposite offsets leave two clear chunks between pockets. */
+    public Site shallowAt(int chunkX, int chunkZ) {
+        int stride = GAP + 2;
+        int row = Math.floorDiv(chunkZ, stride);
+        int offset = (int) (unit(seed ^ row ^ 0x5348414C4CL) * stride);
+        int col = Math.floorDiv(chunkX - offset, stride);
+        long id = mix(seed ^ ((long) col << 32) ^ (row & 0xffffffffL) ^ (1L << 61));
+        int x = col * stride + offset + (int) (unit(id + 2) * 2);
+        int z = row * stride + (int) (unit(id + 3) * 2);
+        if (x != chunkX || z != chunkZ || unit(id + 1) >= .8) return null;
+        return new Site(id, x, z, 1, false, x, z, true);
+    }
+
     /** Keep existing sites and their reserve IDs. A second, offset grid fills only eligible gaps. */
     public Site at(int chunkX, int chunkZ) {
         Site original = candidate(chunkX, chunkZ, 0);
@@ -31,7 +44,8 @@ public final class PlanetVeinLayout {
         if (candidate(left, top, 0).intersects(left, top, right, bottom) ||
                 candidate(right, top, 0).intersects(left, top, right, bottom) ||
                 candidate(left, bottom, 0).intersects(left, top, right, bottom) ||
-                candidate(right, bottom, 0).intersects(left, top, right, bottom)) return null;
+                candidate(right, bottom, 0).intersects(left, top, right, bottom))
+            return null;
         return extra;
     }
 
@@ -49,13 +63,21 @@ public final class PlanetVeinLayout {
         int x = col * STRIDE + offset + (int) (unit(id + 2) * positions);
         int z = row * STRIDE + shift + (int) (unit(id + 3) * positions);
         boolean rooted = unit(id + 4) < (size == 1 ? .10 : size == 2 ? .30 : .65);
-        return new Site(id, x, z, size, rooted, x + (int) (unit(id + 5) * size), z + (int) (unit(id + 6) * size));
+        return new Site(id, x, z, size, rooted, x + (int) (unit(id + 5) * size), z + (int) (unit(id + 6) * size),
+                false);
     }
 
     public record Sample(OreGrade grade, int roll) {}
 
     public record Site(long id, int minChunkX, int minChunkZ, int size, boolean hasBedrock,
-                       int bedrockChunkX, int bedrockChunkZ) {
+                       int bedrockChunkX, int bedrockChunkZ, boolean shallow) {
+
+        public int centerY(int surface, int bottom) {
+            double roll = unit(id + 40);
+            if (shallow) return surface - 5 - (int) (roll * 11);
+            int depth = Math.max(40, (int) ((surface - bottom) * (.32 + .40 * roll)));
+            return Math.max(bottom + 16, surface - depth);
+        }
 
         private boolean contains(int x, int z) {
             return intersects(x, z, x, z);
@@ -80,7 +102,7 @@ public final class PlanetVeinLayout {
             double dz = z + .5 - (minChunkZ * 16 + size * 8);
             if (Math.abs(dx) >= size * 8 || Math.abs(dz) >= size * 8 || y <= bedrockY) return null;
             int dy = y - centerY;
-            double thickness = size == 1 ? 3.5 : size == 2 ? 6.5 : 11;
+            double thickness = shallow ? 2.5 : size == 1 ? 3.5 : size == 2 ? 6.5 : 11;
             if (dy > thickness * 1.6 || dy < -thickness * 1.6 && !hasBedrock) return null;
             long key = id ^ ((long) x << 32) ^ (z & 0xffffffffL) ^ (y * 0x9E3779B97F4A7C15L);
             if (Math.abs(dy) <= thickness * 1.6) {
@@ -91,6 +113,7 @@ public final class PlanetVeinLayout {
                 double edge = noise(id + 10, (dx + .6 * dy) / 5, (dz - .5 * dy) / 5);
                 d2 /= 1 + .32 * edge;
                 double density = .12 + .11 * size + .15 * noise(id + 11, (x - dy) / 4.0, (z + dy) / 4.0);
+                if (shallow) density *= .55;
                 if (d2 < 1 && unit(key) < density) return mineral(key, grade(d2));
             }
             if (hasBedrock && dy <= 0 && root(dx, dz, -dy, centerY - bedrockY))
