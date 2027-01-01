@@ -1,11 +1,13 @@
 package com.ctnh.ctnhastral.registry.worldgen;
 
 import com.gregtechceu.gtceu.api.data.chemical.material.info.MaterialIconSet;
+import com.gregtechceu.gtceu.utils.FormattingUtil;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.util.StringRepresentable;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -127,6 +129,10 @@ public final class AstralOreBlocks {
         return rock == null ? null : ORES.get(kind).get(grade).getDefaultState().setValue(HOST, rock);
     }
 
+    public static ItemStack oreStack(OreKind kind, OreGrade grade) {
+        return ORES.get(kind).get(grade).asStack();
+    }
+
     public static BlockState bedrock(MoonVein vein, long siteId, int x, int z) {
         return BEDROCK.get(vein).get(vein.inclusion(siteId, x, z)).getDefaultState();
     }
@@ -158,7 +164,8 @@ public final class AstralOreBlocks {
         for (OreKind kind : OreKind.values()) {
             var grades = new EnumMap<OreGrade, BlockEntry<OreBlock>>(OreGrade.class);
             for (OreGrade grade : OreGrade.values()) {
-                // Keep the old single-material bedrock IDs readable for existing chunks.
+                // Only the original eight minerals have legacy single-material bedrock IDs.
+                if (grade.crushedCount() == 0 && !kind.hasLegacyBedrock()) continue;
                 var entry = register(kind, grade, null);
                 grades.put(grade, entry);
                 if (grade.crushedCount() > 0) SCAN_IDS.put(entry.getId().toString(), kind);
@@ -166,7 +173,7 @@ public final class AstralOreBlocks {
             ORES.put(kind, grades);
         }
         for (MoonVein vein : MoonVein.values()) {
-            REGISTRATE.addRawLang("vein.ctnhastral." + vein.id, vein.id.replace('_', ' '), vein.chinese);
+            REGISTRATE.addRawLang("vein.ctnhastral." + vein.id, vein.english, vein.chinese);
             var variants = new EnumMap<OreKind, BlockEntry<OreBlock>>(OreKind.class);
             for (var kind : vein.minerals) variants.put(kind, register(kind, OreGrade.BEDROCK, vein));
             BEDROCK.put(vein, variants);
@@ -203,17 +210,22 @@ public final class AstralOreBlocks {
         String prefix = grade == OreGrade.NORMAL ? "" : grade.getSerializedName() + "_";
         String name = (vein == null ? "" : vein.id + "_") + prefix + kind.getSerializedName() + "_ore";
         String suffix = kind.chinese().endsWith("矿") ? "石" : "矿石";
+        if (kind == OreKind.LUNAR_SILICON_CRYSTAL || kind == OreKind.ARMALCOLITE) suffix = "";
         String label = grade.chinese() + kind.chinese() + suffix;
+        String mineral = kind.getSerializedName().replaceFirst("^moon_", "");
+        String english = FormattingUtil.toEnglishName(prefix + mineral + "_ore");
         if (vein != null) {
             if (grade == OreGrade.DEPLETED) {
                 name = vein.id + "_depleted_bedrock";
                 label = "枯竭基岩矿";
+                english = "Depleted Bedrock Ore";
             }
             label = vein.chinese + " · " + label;
+            english = vein.english + " · " + english;
         }
         var builder = REGISTRATE.<OreBlock>block(name, p -> bedrock ? new OreBlock(p, kind, grade, vein) :
                 new HostedOre(p, kind, grade))
-                .cnlang(label)
+                .cnlang(label).lang(english)
                 .initialProperties(() -> bedrock ? Blocks.BEDROCK : Blocks.IRON_ORE)
                 .properties(p -> bedrock ? p.noLootTable().pushReaction(PushReaction.BLOCK) : p)
                 .color(() -> () -> (state, level, pos, tint) -> {

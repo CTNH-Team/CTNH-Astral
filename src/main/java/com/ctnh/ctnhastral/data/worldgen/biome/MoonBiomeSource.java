@@ -250,18 +250,20 @@ public final class MoonBiomeSource extends BiomeSource {
         return seas.computeIfAbsent(settings, this::createSea);
     }
 
+    /** Native terrain adjusted for depressions, excluding overhangs and decorations. */
+    public double terrainFloor(int x, int z) {
+        double top = geology().surfaceHeight(x, z);
+        var canyonSample = canyons.sample(x, z);
+        if (canyonSample != null) top = Math.min(top, canyonSample.floorY());
+        var craterSite = craters.at(x, z);
+        if (craterSite.isPresent()) top = Math.min(top, Math.max(craterMinY,
+                Mth.floor(craterSite.get().surfaceHeight(x, z, top) + .5)));
+        return top;
+    }
+
     private MoonSubsurfaceSea createSea(MoonSubsurfaceSea.Settings settings) {
         Objects.requireNonNull(ground, "Moon terrain must be initialized by the chunk generator");
-        DoubleBinaryOperator surface = (x, z) -> {
-            int bx = Mth.floor(x), bz = Mth.floor(z);
-            double top = geology.surfaceHeight(bx, bz);
-            var canyonSample = canyons.sample(bx, bz);
-            if (canyonSample != null) top = Math.min(top, canyonSample.floorY());
-            var craterSite = craters.at(bx, bz);
-            if (craterSite.isPresent()) top = Math.min(top, Math.max(craterMinY,
-                    Mth.floor(craterSite.get().surfaceHeight(bx, bz, top) + .5)));
-            return top;
-        };
+        DoubleBinaryOperator surface = (x, z) -> terrainFloor(Mth.floor(x), Mth.floor(z));
         Cache<Long, Double> ceilings = CacheBuilder.newBuilder().maximumSize(16384).build();
         DoubleBinaryOperator ceiling = (x, z) -> ceilings.asMap().computeIfAbsent(
                 ChunkPos.asLong(Mth.floor(x), Mth.floor(z)), key -> {
@@ -326,8 +328,8 @@ public final class MoonBiomeSource extends BiomeSource {
 
     @Override
     public Pair<BlockPos, Holder<Biome>> findClosestBiome3d(BlockPos origin, int radius, int horizontalStep,
-                                                           int verticalStep, Predicate<Holder<Biome>> target,
-                                                           Climate.Sampler sampler, LevelReader level) {
+                                                            int verticalStep, Predicate<Holder<Biome>> target,
+                                                            Climate.Sampler sampler, LevelReader level) {
         var tube = geologyConfig.tubeBiome();
         if (!target.test(tube) || possibleBiomes().stream().anyMatch(b -> !b.equals(tube) && target.test(b)))
             return super.findClosestBiome3d(origin, radius, horizontalStep, verticalStep, target, sampler, level);

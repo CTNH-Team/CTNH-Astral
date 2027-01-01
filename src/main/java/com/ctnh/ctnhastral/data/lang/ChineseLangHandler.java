@@ -6,10 +6,17 @@ import tech.vixhentx.mcmod.ctnhlib.registrate.lang.RegistrateCNLangProvider;
 public class ChineseLangHandler {
 
     public static void init(RegistrateCNLangProvider provider) {
+        provider.add("emi.ctnhastral.vein.both", "浅层、深层");
+        provider.add("emi.ctnhastral.vein.deep", "深层");
+        provider.add("emi.ctnhastral.vein.tube", "熔管底部附近");
+        provider.add("emi.ctnhastral.vein.deep_bedrock", "基岩矿：仅深层可能");
+        provider.add("emi.ctnhastral.vein.bedrock", "基岩矿：可能生成");
         provider.add("biome.ctnhastral.moon_crater", "月球环形山");
         provider.add("biome.ctnhastral.moon_canyon", "月痕峡谷");
         provider.add("biome.ctnhastral.moon_shadow_icefield", "永影冰原");
         provider.add("biome.ctnhastral.moon_highlands", "月球高地");
+        provider.add("biome.ctnhastral.moon_wasteland", "月球荒原");
+        provider.add("biome.ctnhastral.moon_silicon_plains", "硅晶平原");
         provider.add("biome.ctnhastral.moon_basalt_plateau", "玄武岩台地");
         provider.add("biome.ctnhastral.moon_lava_tubes", "月下熔管");
         provider.add("structure.ctnhastral.moon_subsurface_sea", "月下盐海");

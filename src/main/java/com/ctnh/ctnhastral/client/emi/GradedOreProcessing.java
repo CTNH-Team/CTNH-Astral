@@ -25,6 +25,7 @@ public final class GradedOreProcessing implements EmiPlugin {
 
     @Override
     public void register(EmiRegistry registry) {
+        LunarVeinDiagram.register(registry);
         if (ConfigHolder.INSTANCE.compat.hideOreProcessingDiagrams) return;
         for (Material material : AstralOreItems.materials()) {
             if (material.hasFlag(MaterialFlags.NO_ORE_PROCESSING_TAB)) continue;
